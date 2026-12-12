@@ -3,9 +3,9 @@ package io.github.pkczc.eta.hook.hyperos
 import android.app.Service
 import android.content.Intent
 import io.github.libxposed.api.XposedModule
-import io.github.pkczc.eta.core.HookInstallation
-import io.github.pkczc.eta.core.HookRegistrar
-import io.github.pkczc.eta.core.HookSupport
+import io.github.pkczc.eta.hook.support.HookInstallation
+import io.github.pkczc.eta.hook.support.HookRegistrar
+import io.github.pkczc.eta.hook.support.HookSupport
 import io.github.pkczc.eta.core.ModuleLogger
 import io.github.pkczc.eta.core.safeLogType
 

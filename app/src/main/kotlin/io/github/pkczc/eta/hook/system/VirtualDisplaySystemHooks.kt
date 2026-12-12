@@ -6,9 +6,9 @@ import android.view.Display
 import io.github.libxposed.api.XposedModule
 import io.github.pkczc.eta.agent.virtualdisplay.CanvasRoutingPolicy
 import io.github.pkczc.eta.config.Prefs
-import io.github.pkczc.eta.core.HookInstallation
-import io.github.pkczc.eta.core.HookRegistrar
-import io.github.pkczc.eta.core.HookSupport
+import io.github.pkczc.eta.hook.support.HookInstallation
+import io.github.pkczc.eta.hook.support.HookRegistrar
+import io.github.pkczc.eta.hook.support.HookSupport
 import io.github.pkczc.eta.core.ModuleConfig
 import io.github.pkczc.eta.core.ModuleLogger
 import java.util.concurrent.ConcurrentHashMap

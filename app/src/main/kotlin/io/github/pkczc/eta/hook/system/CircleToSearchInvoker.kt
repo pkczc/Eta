@@ -1,6 +1,6 @@
 package io.github.pkczc.eta.hook.system
 
-import io.github.pkczc.eta.core.HookSupport
+import io.github.pkczc.eta.hook.support.HookSupport
 import io.github.pkczc.eta.core.ModuleConfig
 import io.github.pkczc.eta.core.ModuleLogger
 

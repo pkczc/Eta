@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.hook.system
 
 import io.github.pkczc.eta.hook.hyperos.HyperOsPowerHooks
-import io.github.pkczc.eta.core.HookInstallation
+import io.github.pkczc.eta.hook.support.HookInstallation
 import io.github.pkczc.eta.core.ModuleLogger
 
 import io.github.libxposed.api.XposedModule

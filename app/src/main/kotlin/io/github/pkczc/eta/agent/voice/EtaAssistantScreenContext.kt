@@ -6,7 +6,7 @@ import android.graphics.Bitmap
 import android.os.SystemClock
 import android.service.voice.VoiceInteractionSession
 import io.github.pkczc.eta.agent.media.AgentImageCodec
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.agent.model.AssistantScreenContextProjection
 import io.github.pkczc.eta.core.AndroidAgentLogger
 import java.util.UUID

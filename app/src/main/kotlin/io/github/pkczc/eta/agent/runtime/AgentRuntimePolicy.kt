@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.agent.runtime
 
 import android.content.SharedPreferences
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.config.Prefs
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement

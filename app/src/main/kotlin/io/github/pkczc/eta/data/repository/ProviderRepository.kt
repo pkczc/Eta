@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import io.github.pkczc.eta.data.repository.catalog.normalizedModelId
 
 internal object ProviderRepository {
     /** 配置与模型共用修改锁，避免旧连接的目录在认证方式切换后落库。 */
@@ -111,6 +112,20 @@ internal object ProviderRepository {
             providerId = providerId,
             models = provider.withModels(models).toModelEntities(),
         )
+    }
+
+    suspend fun reorderProviders(ids: List<String>) {
+        if (ids.isEmpty()) return
+        mutationMutex.withLock {
+            val currentIds = allProviders().map(ProviderSetting::id)
+            val currentSet = currentIds.toSet()
+            val requested = ids.distinct().filter { it in currentSet }
+            val requestedSet = requested.toSet()
+            val reordered = requested + currentIds.filterNot { it in requestedSet }
+            if (reordered != currentIds) {
+                dao().updateProviderSortOrders(reordered)
+            }
+        }
     }
 
     suspend fun deleteProvider(id: String) {

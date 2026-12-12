@@ -7,12 +7,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.pkczc.eta.ui.components.AgentChatBody
-import io.github.pkczc.eta.ui.components.AgentConversationLoadState
+import io.github.pkczc.eta.ui.components.chat.AgentChatBody
+import io.github.pkczc.eta.ui.components.chat.AgentConversationLoadState
 import io.github.pkczc.eta.ui.components.LocalRoleplayChat
 import io.github.pkczc.eta.ui.components.LocalAgentBrowserSession
 import io.github.pkczc.eta.agent.browser.BrowserSessionRegistry
-import io.github.pkczc.eta.ui.components.chatConversationCompositionKey
+import io.github.pkczc.eta.ui.components.chat.chatConversationCompositionKey
 import io.github.pkczc.eta.ui.model.AgentChatHomeUiState
 import io.github.pkczc.eta.ui.model.ConversationHistoryLoadState
 import io.github.pkczc.eta.ui.model.AgentHomeAction
@@ -37,6 +37,8 @@ internal fun AgentHomeScreen(
     isDrawerOpen: Boolean = false,
     isBranching: Boolean = false,
     topInset: Dp = 0.dp,
+    emptyContent: (@Composable (Modifier) -> Unit)? = null,
+    inputPlaceholderOverride: String? = null,
     modifier: Modifier = Modifier,
 ) {
     // key 内保持完整分支，避免提前返回遗留无法转换为 DEX 的编译器标记。
@@ -107,6 +109,8 @@ internal fun AgentHomeScreen(
                     onLoadEarlierMessages = { onAction(AgentHomeAction.LoadEarlierMessages) },
                     onHistoryViewportChanged = { onAction(AgentHomeAction.HistoryViewportChanged(it)) },
                     isDrawerOpen = isDrawerOpen,
+                    emptyContent = emptyContent,
+                    inputPlaceholderOverride = inputPlaceholderOverride,
                     modifier = modifier,
                 )
             }

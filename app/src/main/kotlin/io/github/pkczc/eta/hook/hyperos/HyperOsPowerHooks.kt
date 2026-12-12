@@ -8,9 +8,9 @@ import android.os.SystemClock
 import io.github.libxposed.api.XposedModule
 import io.github.pkczc.eta.config.PowerAssistantTarget
 import io.github.pkczc.eta.config.Prefs
-import io.github.pkczc.eta.core.HookInstallation
-import io.github.pkczc.eta.core.HookRegistrar
-import io.github.pkczc.eta.core.HookSupport
+import io.github.pkczc.eta.hook.support.HookInstallation
+import io.github.pkczc.eta.hook.support.HookRegistrar
+import io.github.pkczc.eta.hook.support.HookSupport
 import io.github.pkczc.eta.core.ModuleLogger
 import io.github.pkczc.eta.hook.system.AssistantManager
 

@@ -9,7 +9,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import android.util.Base64
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.data.model.ProviderTypes
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream

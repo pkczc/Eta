@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.agent.scheduler
 
 import android.content.Context
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.data.model.ScheduledTask
 import io.github.pkczc.eta.data.model.ScheduledTaskCapabilities
 import io.github.pkczc.eta.data.model.ScheduledTaskDeliveryMode

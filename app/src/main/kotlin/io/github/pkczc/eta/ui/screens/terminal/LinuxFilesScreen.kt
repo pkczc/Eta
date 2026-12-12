@@ -7,15 +7,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.NavigationEventInfo
@@ -33,20 +25,13 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.pkczc.eta.R
 import io.github.pkczc.eta.agent.terminal.LinuxDistribution
-import io.github.pkczc.eta.agent.terminal.LinuxEnvironmentPaths
-import io.github.pkczc.eta.agent.terminal.LinuxFileExplorer
+import io.github.pkczc.eta.agent.terminal.linux.LinuxEnvironmentPaths
+import io.github.pkczc.eta.agent.terminal.linux.LinuxFileExplorer
 import io.github.pkczc.eta.agent.terminal.ShellProcessSupervisor
-import io.github.pkczc.eta.data.model.AppearanceUiStyle
-import io.github.pkczc.eta.ui.app.LocalUiStyle
 import io.github.pkczc.eta.ui.components.EtaMonospace
-import io.github.pkczc.eta.ui.components.EtaPreferenceGroupItem
 import io.github.pkczc.eta.ui.components.ListEmptyState
-import io.github.pkczc.eta.ui.components.MiuixScaffoldPage
-import io.github.pkczc.eta.ui.components.coui.CouiLazyScaffoldPage
-import io.github.pkczc.eta.ui.components.coui.CouiPageDefaults
-import io.github.pkczc.eta.ui.components.coui.CouiPreference
-import io.github.pkczc.eta.ui.components.coui.CouiPreferenceGroup
-import io.github.pkczc.eta.ui.components.coui.CouiSettingsIcon
+import io.github.pkczc.eta.ui.components.PreferenceGroupItem
+import io.github.pkczc.eta.ui.components.ScaffoldPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.BasicComponent
@@ -54,6 +39,13 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.Error2
+import top.yukonga.miuix.kmp.icon.symbol.File
+import top.yukonga.miuix.kmp.icon.symbol.Folder
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -121,18 +113,20 @@ internal fun LinuxFilesScreen(
         isBackEnabled = openFilePath != null,
         onBackCompleted = { closeFile() },
     )
-    val uiStyle = LocalUiStyle.current
 
-    val listContent: LazyListScope.() -> Unit = {
+    ScaffoldPage(
+        title = stringResource(R.string.linux_files_title),
+        onBack = { if (openFilePath != null) closeFile() else onBack() },
+    ) {
         when {
             linuxDistribution == null -> {
                 item(key = "invalid-distribution") {
-                    StateMessage(stringResource(R.string.linux_files_invalid_distribution), Icons.Rounded.ErrorOutline)
+                    StateMessage(stringResource(R.string.linux_files_invalid_distribution), MiuixIcons.Symbol.Error2)
                 }
             }
             !installed -> {
                 item(key = "not-installed") {
-                    StateMessage(stringResource(R.string.linux_files_not_installed), Icons.Rounded.Terminal)
+                    StateMessage(stringResource(R.string.linux_files_not_installed), MiuixIcons.Symbol.Computer)
                 }
             }
             openFilePath != null -> {
@@ -147,52 +141,37 @@ internal fun LinuxFilesScreen(
                             }
                         }
                         item(key = "viewer-content") {
-                            if (uiStyle == AppearanceUiStyle.COUI) {
-                                CouiPreferenceGroup {
-                                    item {
-                                        Box(modifier = Modifier.padding(16.dp)) {
-                                            SelectionContainer {
-                                                Text(
-                                                    text = result.content,
-                                                    style = MiuixTheme.textStyles.footnote1.copy(fontFamily = EtaMonospace),
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                Card(
-                                    modifier = Modifier
-                                        .padding(horizontal = 12.dp)
-                                        .padding(bottom = 12.dp),
-                                    insideMargin = PaddingValues(16.dp),
-                                ) {
-                                    SelectionContainer {
-                                        Text(
-                                            text = result.content,
-                                            style = MiuixTheme.textStyles.footnote1
-                                                .copy(fontFamily = EtaMonospace),
-                                        )
-                                    }
+                            Card(
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp)
+                                    .padding(bottom = 12.dp),
+                                insideMargin = PaddingValues(16.dp),
+                            ) {
+                                SelectionContainer {
+                                    Text(
+                                        text = result.content,
+                                        style = MiuixTheme.textStyles.footnote1
+                                            .copy(fontFamily = EtaMonospace),
+                                    )
                                 }
                             }
                         }
                     }
                     LinuxFileExplorer.ReadResult.Binary -> {
                         item(key = "viewer-binary") {
-                            StateMessage(stringResource(R.string.linux_files_binary_hint), Icons.AutoMirrored.Rounded.InsertDriveFile)
+                            StateMessage(stringResource(R.string.linux_files_binary_hint), MiuixIcons.Symbol.File)
                         }
                     }
                     LinuxFileExplorer.ReadResult.NotFile -> {
                         item(key = "viewer-not-file") {
-                            StateMessage(stringResource(R.string.linux_files_error_not_file), Icons.Rounded.ErrorOutline)
+                            StateMessage(stringResource(R.string.linux_files_error_not_file), MiuixIcons.Symbol.Error2)
                         }
                     }
                     LinuxFileExplorer.ReadResult.Unreadable,
                     LinuxFileExplorer.ReadResult.CommandFailed,
                     LinuxFileExplorer.ReadResult.NotInstalled -> {
                         item(key = "viewer-error") {
-                            StateMessage(stringResource(R.string.linux_files_error_unreadable), Icons.Rounded.ErrorOutline)
+                            StateMessage(stringResource(R.string.linux_files_error_unreadable), MiuixIcons.Symbol.Error2)
                         }
                     }
                     null -> item(key = "viewer-loading") { LoadingRow() }
@@ -223,7 +202,7 @@ internal fun LinuxFilesScreen(
                 when {
                     listError != null -> {
                         item(key = "list-error") {
-                            StateMessage(stringResource(listError ?: R.string.linux_files_error_unreadable), Icons.Rounded.ErrorOutline)
+                            StateMessage(stringResource(listError ?: R.string.linux_files_error_unreadable), MiuixIcons.Symbol.Error2)
                         }
                     }
                     currentEntries == null -> {
@@ -231,7 +210,7 @@ internal fun LinuxFilesScreen(
                     }
                     currentEntries.isEmpty() -> {
                         item(key = "list-empty") {
-                            StateMessage(stringResource(R.string.linux_files_empty), Icons.Rounded.FolderOpen)
+                            StateMessage(stringResource(R.string.linux_files_empty), MiuixIcons.Symbol.Folder)
                         }
                     }
                     else -> {
@@ -261,23 +240,6 @@ internal fun LinuxFilesScreen(
             }
         }
     }
-
-    when (uiStyle) {
-        AppearanceUiStyle.COUI -> {
-            CouiLazyScaffoldPage(
-                title = stringResource(R.string.linux_files_title),
-                onBack = { if (openFilePath != null) closeFile() else onBack() },
-                content = { listContent() },
-            )
-        }
-        AppearanceUiStyle.MIUIX -> {
-            MiuixScaffoldPage(
-                title = stringResource(R.string.linux_files_title),
-                onBack = { if (openFilePath != null) closeFile() else onBack() },
-                content = listContent,
-            )
-        }
-    }
 }
 
 @Composable
@@ -293,7 +255,7 @@ private fun PathBar(path: String) {
 }
 
 @Composable
-private fun StateMessage(message: String, icon: ImageVector) {
+private fun StateMessage(message: String, icon: VariableSymbol) {
     ListEmptyState(title = message, icon = icon)
 }
 
@@ -328,38 +290,20 @@ private fun FileRow(
     isLast: Boolean,
     onClick: () -> Unit,
 ) {
-    val icon = if (isDir) Icons.Rounded.Folder else Icons.AutoMirrored.Rounded.InsertDriveFile
-    EtaPreferenceGroupItem(isFirst = isFirst, isLast = isLast, hasLeadingIcon = true) {
-        when (LocalUiStyle.current) {
-            AppearanceUiStyle.COUI -> {
-                val colors = CouiPageDefaults.themeColors()
-                CouiPreference(
-                    title = name,
-                    summary = summary,
-                    icon = {
-                        CouiSettingsIcon(
-                            icon = icon,
-                            tint = if (isDir) colors.accent else colors.summary,
-                        )
-                    },
-                    onClick = onClick,
+    val icon = if (isDir) MiuixIcons.Symbol.Folder else MiuixIcons.Symbol.File
+    PreferenceGroupItem(isFirst = isFirst, isLast = isLast) {
+        BasicComponent(
+            title = name,
+            summary = summary,
+            startAction = {
+                Icon(
+                    painter = rememberSymbolPainter(icon),
+                    contentDescription = null,
+                    modifier = Modifier.padding(end = 8.dp).size(24.dp),
+                    tint = if (isDir) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantActions,
                 )
-            }
-            AppearanceUiStyle.MIUIX -> {
-                BasicComponent(
-                    title = name,
-                    summary = summary,
-                    startAction = {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 8.dp).size(24.dp),
-                            tint = if (isDir) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantActions,
-                        )
-                    },
-                    onClick = onClick,
-                )
-            }
-        }
+            },
+            onClick = onClick,
+        )
     }
 }

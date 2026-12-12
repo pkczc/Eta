@@ -1,10 +1,12 @@
 package io.github.pkczc.eta.agent.runtime
 
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
+import io.github.pkczc.eta.agent.runtime.ipc.AgentUiHandoffPayload
 
 class AgentContinuationBuilderTest {
     @Test

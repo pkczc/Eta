@@ -1,8 +1,8 @@
 package io.github.pkczc.eta.agent.roleplay
 
 import android.content.Context
-import io.github.pkczc.eta.agent.model.AgentMemoryToolCatalog
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.catalog.AgentMemoryToolCatalog
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.data.repository.AgentMemoryException
 import io.github.pkczc.eta.data.repository.AgentMemoryMutation
 import io.github.pkczc.eta.data.repository.AgentMemoryWriteResult

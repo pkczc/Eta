@@ -1,6 +1,7 @@
 package io.github.pkczc.eta.agent.scheduler
 
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
+import io.github.pkczc.eta.data.model.ReasoningEffort
 import io.github.pkczc.eta.data.model.ScheduledTask
 import io.github.pkczc.eta.data.model.ScheduledTaskCapabilities
 import io.github.pkczc.eta.data.model.ScheduledTaskMisfirePolicy
@@ -143,7 +144,7 @@ class ScheduledTaskScheduleCalculatorTest {
         val resolved = ScheduledTaskRunner.applyTaskPolicyToModelConfig(
             base = base,
             task = task,
-            globalThinkingEnabled = true,
+            defaultReasoningEffort = ReasoningEffort.DEFAULT,
             globalBrowserTools = true,
             globalTerminalTools = true,
             globalDeviceDirectTools = true,

@@ -1,6 +1,6 @@
 package io.github.pkczc.eta.agent.scheduler
 
-import io.github.pkczc.eta.agent.model.AgentToolSchema
+import io.github.pkczc.eta.agent.model.catalog.AgentToolSchema
 import org.json.JSONArray
 import org.json.JSONObject
 

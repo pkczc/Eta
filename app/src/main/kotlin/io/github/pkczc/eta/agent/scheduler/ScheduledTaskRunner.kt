@@ -6,11 +6,11 @@ import android.os.PowerManager
 import io.github.pkczc.eta.EtaApp
 import io.github.pkczc.eta.R
 import io.github.pkczc.eta.agent.device.RootAccess
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.agent.runtime.AgentExecutionService
-import io.github.pkczc.eta.agent.runtime.AgentExternalArchivePayload
-import io.github.pkczc.eta.agent.runtime.AgentRuntimeClient
-import io.github.pkczc.eta.agent.runtime.AgentRuntimeWire
+import io.github.pkczc.eta.agent.runtime.archive.AgentExternalArchivePayload
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeClient
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
 import io.github.pkczc.eta.config.Prefs
 import io.github.pkczc.eta.core.AndroidAgentLogger
 import io.github.pkczc.eta.core.AppStrings
@@ -514,7 +514,7 @@ internal object ScheduledTaskRunner {
         return applyTaskPolicyToModelConfig(
             base = base,
             task = task,
-            globalThinkingEnabled = Prefs.isEnabled(Prefs.Keys.AGENT_THINKING_ENABLED),
+            defaultReasoningEffort = Prefs.defaultReasoningEffort(),
             globalBrowserTools = Prefs.isEnabled(Prefs.Keys.AGENT_BROWSER_TOOLS),
             globalTerminalTools = Prefs.isEnabled(Prefs.Keys.AGENT_TERMINAL_TOOLS),
             globalDeviceDirectTools = Prefs.isEnabled(Prefs.Keys.AGENT_DEVICE_DIRECT_TOOLS),
@@ -533,7 +533,7 @@ internal object ScheduledTaskRunner {
     internal fun applyTaskPolicyToModelConfig(
         base: AgentModelClient.ModelConfig,
         task: ScheduledTask,
-        globalThinkingEnabled: Boolean,
+        defaultReasoningEffort: ReasoningEffort = Prefs.defaultReasoningEffort(),
         globalBrowserTools: Boolean,
         globalTerminalTools: Boolean,
         globalDeviceDirectTools: Boolean,
@@ -541,15 +541,11 @@ internal object ScheduledTaskRunner {
         globalDeviceSensitiveActionTools: Boolean,
         globalSubagentTools: Boolean,
     ): AgentModelClient.ModelConfig {
-        val explicitEffort = task.resolvedReasoningEffort
+        val requestedEffort = task.resolvedReasoningEffort ?: defaultReasoningEffort
         val capabilities = base.reasoningCapabilities
         val effort = when {
-            explicitEffort != null -> when {
-                capabilities != null -> capabilities.normalize(explicitEffort)
-                explicitEffort == ReasoningEffort.OFF -> ReasoningEffort.OFF
-                else -> base.effectiveReasoningEffort
-            }
-            !globalThinkingEnabled -> capabilities?.normalize(ReasoningEffort.OFF) ?: ReasoningEffort.OFF
+            capabilities != null -> capabilities.normalize(requestedEffort)
+            requestedEffort == ReasoningEffort.OFF -> ReasoningEffort.OFF
             else -> base.effectiveReasoningEffort
         }
         return base.copy(

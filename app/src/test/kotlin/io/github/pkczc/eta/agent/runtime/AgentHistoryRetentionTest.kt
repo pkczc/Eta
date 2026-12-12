@@ -12,9 +12,9 @@ import android.os.ParcelFileDescriptor
 import java.io.File
 import io.github.pkczc.eta.agent.model.AgentContextSnapshot
 import io.github.pkczc.eta.agent.model.AgentConversationCodec
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.data.db.EtaDatabase
-import io.github.pkczc.eta.ui.app.AgentConversationStore
+import io.github.pkczc.eta.ui.state.AgentConversationStore
 import io.github.pkczc.eta.ui.model.AgentChatUiState
 import io.github.pkczc.eta.ui.model.UserMessageUi
 import kotlinx.coroutines.runBlocking
@@ -27,6 +27,12 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import io.github.pkczc.eta.agent.runtime.archive.AgentRunArchiveStore
+import io.github.pkczc.eta.agent.runtime.archive.AgentRunCheckpointStore
+import io.github.pkczc.eta.agent.runtime.archive.AgentRuntimeResultStore
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeImageTransfer
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
+import io.github.pkczc.eta.agent.runtime.ipc.AgentWireText
 
 @RunWith(RobolectricTestRunner::class)
 // 数据库由用例管理，避免 EtaApp 的后台预热与关闭、重开数据库竞争。

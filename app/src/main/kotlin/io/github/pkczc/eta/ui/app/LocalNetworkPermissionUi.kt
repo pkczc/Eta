@@ -18,11 +18,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.github.pkczc.eta.R
 import io.github.pkczc.eta.agent.device.LocalNetworkPermission
-import io.github.pkczc.eta.data.model.AppearanceUiStyle
-import io.github.pkczc.eta.ui.components.MiuixDialogActions
-import io.github.pkczc.eta.ui.components.coui.CouiConfirmDialog
+import io.github.pkczc.eta.ui.components.DialogActions
 import io.github.pkczc.eta.ui.components.currentGlassOverlayBackdrop
 import io.github.pkczc.eta.ui.model.LOCAL_NETWORK_PERMISSION_ITEM_ID
+import io.github.pkczc.eta.ui.model.PermissionGroupUi
 import io.github.pkczc.eta.ui.model.PermissionHealthItemUi
 import io.github.pkczc.eta.ui.model.PermissionStatusUi
 import top.yukonga.miuix.kmp.glass.GlassDialog
@@ -39,6 +38,7 @@ internal fun localNetworkPermissionHealthItem(context: Context): PermissionHealt
         primaryActionLabel = context.getString(
             if (granted) R.string.state_ui_go_to_settings_1f2998 else R.string.state_ui_to_authorize_762ec4,
         ),
+        group = PermissionGroupUi.Data,
     )
 }
 
@@ -54,32 +54,18 @@ internal fun rememberLocalNetworkPermissionRequest(onResult: () -> Unit): () -> 
         showSettingsGuide = false
         openLocalNetworkPermissionSettings(context)
     }
-    when (LocalUiStyle.current) {
-        AppearanceUiStyle.COUI -> {
-            CouiConfirmDialog(
-                visible = showSettingsGuide,
-                title = stringResource(R.string.permission_local_network_title),
-                message = stringResource(R.string.permission_local_network_denied),
-                confirmText = stringResource(R.string.state_ui_go_to_settings_1f2998),
-                onConfirm = onConfirmSettings,
-                onDismissRequest = { showSettingsGuide = false },
-            )
-        }
-        AppearanceUiStyle.MIUIX -> {
-            GlassDialog(
-                show = showSettingsGuide,
-                backdrop = currentGlassOverlayBackdrop(),
-                title = stringResource(R.string.permission_local_network_title),
-                summary = stringResource(R.string.permission_local_network_denied),
-                onDismissRequest = { showSettingsGuide = false },
-            ) {
-                MiuixDialogActions(
-                    confirmText = stringResource(R.string.state_ui_go_to_settings_1f2998),
-                    onCancel = { showSettingsGuide = false },
-                    onConfirm = onConfirmSettings,
-                )
-            }
-        }
+    GlassDialog(
+        show = showSettingsGuide,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = stringResource(R.string.permission_local_network_title),
+        summary = stringResource(R.string.permission_local_network_denied),
+        onDismissRequest = { showSettingsGuide = false },
+    ) {
+        DialogActions(
+            confirmText = stringResource(R.string.state_ui_go_to_settings_1f2998),
+            onCancel = { showSettingsGuide = false },
+            onConfirm = onConfirmSettings,
+        )
     }
     return {
         when (LocalNetworkPermission.accessState(context)) {

@@ -3,9 +3,9 @@ package io.github.pkczc.eta.agent.imagegen
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import io.github.pkczc.eta.R
-import io.github.pkczc.eta.agent.model.AgentHttpClient
-import io.github.pkczc.eta.agent.model.CustomHeaderFilter
-import io.github.pkczc.eta.agent.model.ProviderUrls
+import io.github.pkczc.eta.agent.model.provider.AgentHttpClient
+import io.github.pkczc.eta.agent.model.provider.CustomHeaderFilter
+import io.github.pkczc.eta.agent.model.provider.ProviderUrls
 import io.github.pkczc.eta.agent.runtime.AgentRunCancelledException
 import io.github.pkczc.eta.agent.runtime.AgentRunController
 import io.github.pkczc.eta.core.AppStrings

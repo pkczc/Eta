@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.agent.overlay
 
-import io.github.pkczc.eta.agent.runtime.AgentEvent
-import io.github.pkczc.eta.agent.runtime.AgentRuntimeWire
+import io.github.pkczc.eta.agent.runtime.ipc.AgentEvent
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
 import io.github.pkczc.eta.agent.runtime.GuiControlStatus
 import io.github.pkczc.eta.agent.tool.AgentToolRequirements
 

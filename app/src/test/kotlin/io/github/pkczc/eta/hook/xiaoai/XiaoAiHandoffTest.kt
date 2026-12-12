@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.hook.xiaoai
 
-import io.github.pkczc.eta.agent.runtime.AgentExternalArchivePayload
-import io.github.pkczc.eta.agent.runtime.AgentRuntimeWire
+import io.github.pkczc.eta.agent.runtime.archive.AgentExternalArchivePayload
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

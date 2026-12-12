@@ -5,12 +5,12 @@ import android.content.pm.ApplicationInfo
 import android.database.sqlite.SQLiteDatabase
 import android.os.Binder
 import android.os.Bundle
-import io.github.pkczc.eta.agent.tool.ColorOsMemoryDatabaseQuery
+import io.github.pkczc.eta.agent.tool.personal.ColorOsMemoryDatabaseQuery
 import io.github.pkczc.eta.core.ColorOsMemoryBridgeProtocol
-import io.github.pkczc.eta.core.DexKitTargets
-import io.github.pkczc.eta.core.HookInstallation
-import io.github.pkczc.eta.core.HookRegistrar
-import io.github.pkczc.eta.core.HookSupport
+import io.github.pkczc.eta.hook.support.DexKitTargets
+import io.github.pkczc.eta.hook.support.HookInstallation
+import io.github.pkczc.eta.hook.support.HookRegistrar
+import io.github.pkczc.eta.hook.support.HookSupport
 import io.github.pkczc.eta.core.ModuleLogger
 import io.github.pkczc.eta.core.isPlaintextColorOsMemoryDatabase
 import io.github.pkczc.eta.core.safeLogType

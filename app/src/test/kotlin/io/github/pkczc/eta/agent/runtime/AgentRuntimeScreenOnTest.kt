@@ -4,11 +4,12 @@ import android.app.Application
 import android.os.Looper
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.platform.ComposeView
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.agent.overlay.AgentOverlayPhase
 import io.github.pkczc.eta.agent.overlay.AgentOverlayState
 import io.github.pkczc.eta.agent.overlay.AgentOverlayStatus
 import io.github.pkczc.eta.config.Prefs
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,10 +22,17 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowPowerManager
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
 class AgentRuntimeScreenOnTest {
+    /** 操作权协调器是进程级的：正常结束的运行不会被服务销毁时取消，需在此关闭，否则后续测试会一直排队等待。 */
+    private val guiRuns = mutableListOf<GuiControlCoordinator.RunControl>()
+
+    @After
+    fun closeGuiRuns() = guiRuns.forEach { it.close() }
+
     @Test
     fun pauseResumeAndCancellationUpdateWindowAndWakeLockState() {
         ShadowPowerManager.reset()
@@ -33,7 +41,7 @@ class AgentRuntimeScreenOnTest {
             val service = serviceController.get()
             val session = service.registerRun("active-run").session
             val capsule = ComposeView(service)
-            service.setField("capsuleView", capsule)
+            service.overlayHost.capsuleView = capsule
 
             service.invoke("updateKeepScreenOn")
             assertTrue(AgentRuntimeService.keepScreenOn.value)
@@ -201,7 +209,7 @@ class AgentRuntimeScreenOnTest {
             run.session.controller.cancel()
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue(service.field<GuiControlCoordinator>("guiControl").state.value.userPaused)
-            assertEquals(AgentOverlayPhase.PAUSED, service.field<MutableState<AgentOverlayState>>("state").value.phase)
+            assertEquals(AgentOverlayPhase.PAUSED, service.overlayHost.overlayState.phase)
             service.invoke("requestResume")
             assertFalse(service.field<GuiControlCoordinator>("guiControl").state.value.userPaused)
         } finally {
@@ -227,7 +235,7 @@ class AgentRuntimeScreenOnTest {
             val guiCoordinator = service.field<GuiControlCoordinator>("guiControl")
             assertTrue(guiCoordinator.state.value.userPaused)
             assertNull(guiCoordinator.state.value.ownerRunId)
-            assertEquals(AgentOverlayPhase.PAUSED, service.field<MutableState<AgentOverlayState>>("state").value.phase)
+            assertEquals(AgentOverlayPhase.PAUSED, service.overlayHost.overlayState.phase)
             assertTrue(AgentRuntimeService.keepScreenOn.value)
 
             background.session.complete(AgentRuntimeWire.RunResult(background.runId, true, "完成"))
@@ -238,6 +246,7 @@ class AgentRuntimeScreenOnTest {
         } finally {
             serviceController.destroy()
         }
+        assertFalse(GuiControlCoordinator.shared.state.value.userPaused)
     }
 
     private fun AgentRuntimeService.assertExecutionStatus(status: AgentOverlayStatus?, activeRunCount: Int) {
@@ -265,7 +274,7 @@ class AgentRuntimeScreenOnTest {
         )
         val run = (registry.admit(request) { RuntimeRunRegistry.Run(request, session) } as RuntimeRunRegistry.Admission.Accepted).run
         run.prepared(request)
-        if (ownsGui) field<GuiControlCoordinator>("guiControl").openRun(runId, session.controller).withAction { }
+        if (ownsGui) field<GuiControlCoordinator>("guiControl").openRun(runId, session.controller).also(guiRuns::add).withAction { }
         shadowOf(Looper.getMainLooper()).idle()
         return run
     }

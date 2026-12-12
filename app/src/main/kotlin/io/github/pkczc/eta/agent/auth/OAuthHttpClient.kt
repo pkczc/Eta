@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.agent.auth
 
 import io.github.pkczc.eta.R
-import io.github.pkczc.eta.agent.model.AgentHttpClient
+import io.github.pkczc.eta.agent.model.provider.AgentHttpClient
 import io.github.pkczc.eta.agent.runtime.AgentRunController
 import io.github.pkczc.eta.core.AppStrings
 import java.io.IOException

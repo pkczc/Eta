@@ -6,8 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import io.github.pkczc.eta.agent.voice.SpeechAudioLease
-import io.github.pkczc.eta.agent.voice.SpeechText
+import io.github.pkczc.eta.agent.voice.audio.SpeechAudioLease
+import io.github.pkczc.eta.agent.voice.tts.SpeechText
 import io.github.pkczc.eta.core.AgentLogger
 import io.github.pkczc.eta.core.safeLogType
 import java.util.Locale

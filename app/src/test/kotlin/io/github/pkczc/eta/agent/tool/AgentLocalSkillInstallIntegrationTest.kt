@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.agent.tool
 
 import android.content.Context
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.agent.skill.PublicGitHubSkillSource
 import io.github.pkczc.eta.agent.skill.SkillIndexService
 import io.github.pkczc.eta.agent.skill.SkillDirectoryMover

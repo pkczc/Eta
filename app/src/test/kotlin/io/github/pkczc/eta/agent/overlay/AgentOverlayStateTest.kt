@@ -1,6 +1,6 @@
 package io.github.pkczc.eta.agent.overlay
 
-import io.github.pkczc.eta.agent.runtime.AgentEvent
+import io.github.pkczc.eta.agent.runtime.ipc.AgentEvent
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

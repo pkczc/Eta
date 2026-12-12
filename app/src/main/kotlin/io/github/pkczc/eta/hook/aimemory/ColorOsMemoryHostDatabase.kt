@@ -2,9 +2,9 @@ package io.github.pkczc.eta.hook.aimemory
 
 import android.content.Context
 import android.database.Cursor
-import io.github.pkczc.eta.agent.tool.ColorOsMemoryReadDatabase
-import io.github.pkczc.eta.core.DexKitTargets
-import io.github.pkczc.eta.core.HookSupport
+import io.github.pkczc.eta.agent.tool.personal.ColorOsMemoryReadDatabase
+import io.github.pkczc.eta.hook.support.DexKitTargets
+import io.github.pkczc.eta.hook.support.HookSupport
 import io.github.pkczc.eta.core.ModuleLogger
 import io.github.pkczc.eta.core.safeLogType
 import java.io.File
