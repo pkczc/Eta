@@ -1,7 +1,9 @@
 package io.github.pkczc.eta.data.repository
 
 import io.github.pkczc.eta.R
+import io.github.pkczc.eta.agent.model.provider.ProviderUrls
 import io.github.pkczc.eta.core.AppStrings
+import io.github.pkczc.eta.data.model.ApiProtocol
 import io.github.pkczc.eta.data.model.Model
 import io.github.pkczc.eta.data.model.ModelSource
 import io.github.pkczc.eta.data.model.ProviderAuthModes
@@ -13,6 +15,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import io.github.pkczc.eta.data.repository.catalog.RemoteModelCatalog
+import io.github.pkczc.eta.data.repository.catalog.normalizedModelId
+import io.github.pkczc.eta.data.repository.catalog.reconcileRemoteModels
 
 internal object ModelRepository {
     fun modelsByProviderFlow(providerId: String): Flow<List<Model>> =
@@ -55,6 +60,20 @@ internal object ModelRepository {
                 existing.id != draft.id && existing.modelId.trim().equals(modelId, ignoreCase = true)
             }
         ) { AppStrings.get(R.string.repo_err_model_id_exists, "Model ID 已存在") }
+        val rawProtocolOverride = draft.apiProtocolOverride?.trim()?.takeIf(String::isNotEmpty)
+        val protocolOverride = rawProtocolOverride?.let { wire ->
+            requireNotNull(ApiProtocol.normalizeOverride(wire)) {
+                AppStrings.get(R.string.repo_err_model_protocol_invalid, "不支持的模型接口协议")
+            }.wireId
+        }
+        val baseUrlOverride = draft.normalizedBaseUrlOverride?.also { url ->
+            require(ProviderUrls.isValidHttpBaseUrl(url)) {
+                AppStrings.get(
+                    R.string.page_base_url_must_be_a_valid_http_s_address_0e7d58,
+                    "Base URL 必须是有效的 http/https 地址",
+                )
+            }
+        }
 
         val existing = models.firstOrNull { it.id == draft.id }
         val saved = if (existing == null) {
@@ -62,6 +81,8 @@ internal object ModelRepository {
                 id = draft.id.ifBlank(::newId),
                 modelId = modelId,
                 displayName = displayName,
+                apiProtocolOverride = protocolOverride,
+                baseUrlOverride = baseUrlOverride,
                 isBuiltIn = false,
                 sortOrder = (models.maxOfOrNull { it.sortOrder } ?: -1) + 1,
                 source = ModelSource.MANUAL,
@@ -71,6 +92,8 @@ internal object ModelRepository {
                 id = existing.id,
                 modelId = modelId,
                 displayName = displayName,
+                apiProtocolOverride = protocolOverride,
+                baseUrlOverride = baseUrlOverride,
                 isBuiltIn = existing.isBuiltIn,
                 sortOrder = existing.sortOrder,
                 source = existing.source,

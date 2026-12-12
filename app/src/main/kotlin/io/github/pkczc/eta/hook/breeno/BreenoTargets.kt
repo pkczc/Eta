@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.hook.breeno
 
-import io.github.pkczc.eta.core.DexKitTargets
-import io.github.pkczc.eta.core.HookSupport
+import io.github.pkczc.eta.hook.support.DexKitTargets
+import io.github.pkczc.eta.hook.support.HookSupport
 import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method

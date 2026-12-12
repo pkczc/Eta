@@ -2,9 +2,9 @@ package io.github.pkczc.eta.agent.tool
 
 import org.json.JSONArray
 import org.json.JSONObject
-import io.github.pkczc.eta.agent.model.AgentTerminalToolCatalog
-import io.github.pkczc.eta.agent.model.AgentFileToolCatalog
-import io.github.pkczc.eta.agent.model.AgentPhoneToolCatalog
+import io.github.pkczc.eta.agent.model.catalog.AgentTerminalToolCatalog
+import io.github.pkczc.eta.agent.model.catalog.AgentFileToolCatalog
+import io.github.pkczc.eta.agent.model.catalog.AgentPhoneToolCatalog
 import io.github.pkczc.eta.agent.context.PersonalSearchTools
 
 internal enum class RootRequirement { NONE, PARTIAL, REQUIRED }

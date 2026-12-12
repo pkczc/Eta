@@ -2,7 +2,7 @@ package io.github.pkczc.eta.hook.breeno
 
 import android.graphics.Bitmap
 import android.util.Base64
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
 

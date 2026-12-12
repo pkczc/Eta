@@ -3,9 +3,9 @@ package io.github.pkczc.eta.hook.hyperos
 import android.content.Context
 import android.view.MotionEvent
 import io.github.libxposed.api.XposedModule
-import io.github.pkczc.eta.core.HookInstallation
-import io.github.pkczc.eta.core.HookRegistrar
-import io.github.pkczc.eta.core.HookSupport
+import io.github.pkczc.eta.hook.support.HookInstallation
+import io.github.pkczc.eta.hook.support.HookRegistrar
+import io.github.pkczc.eta.hook.support.HookSupport
 import io.github.pkczc.eta.core.ModuleLogger
 import java.lang.reflect.Modifier
 
@@ -26,7 +26,7 @@ internal object HyperOsLauncherHooks {
         val method = type?.let { HookSupport.findMethod(it, "handleLongPressEvent") }
         val application = HookSupport.findClassOrNull(loader, "com.miui.home.launcher.Application")
         val getInstance = application?.let { HookSupport.findMethod(it, "getInstance") }
-        if (method?.returnType != Void.TYPE || getInstance == null ||
+        if (method == null || method.returnType != Void.TYPE || getInstance == null ||
             !Modifier.isStatic(getInstance.modifiers) || !Context::class.java.isAssignableFrom(getInstance.returnType)
         ) {
             hooks.missing("hyperos.gesture-manager", "NavStubGestureEventManager.handleLongPressEvent", "HyperOS: 手势管理器入口或 Application.getInstance 不匹配")
@@ -59,7 +59,9 @@ internal object HyperOsLauncherHooks {
         val type = HookSupport.findClassOrNull(loader, "com.miui.home.recents.cts.NavBarEventHelper")
         val method = type?.let { HookSupport.findMethod(it, "onLongPress", MotionEvent::class.java) }
         val context = type?.let { HookSupport.findField(it, "mContext") }
-        if (method?.returnType != Void.TYPE || context == null || !Context::class.java.isAssignableFrom(context.type)) {
+        if (method == null || method.returnType != Void.TYPE || context == null ||
+            !Context::class.java.isAssignableFrom(context.type)
+        ) {
             hooks.missing("hyperos.navbar-event", "NavBarEventHelper.onLongPress", "HyperOS: 导航条事件入口或 mContext 不匹配")
             return false
         }

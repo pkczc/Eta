@@ -10,9 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Article
-import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,18 +23,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.pkczc.eta.R
-import io.github.pkczc.eta.data.model.AppearanceUiStyle
-import io.github.pkczc.eta.ui.app.DaemonTaskUi
-import io.github.pkczc.eta.ui.app.LocalUiStyle
-import io.github.pkczc.eta.ui.app.displayName
+import io.github.pkczc.eta.ui.state.DaemonTaskUi
+import io.github.pkczc.eta.ui.state.displayName
 import io.github.pkczc.eta.ui.components.EtaMonospace
 import io.github.pkczc.eta.ui.components.StatusSuccess
-import io.github.pkczc.eta.ui.components.coui.CouiNoticeDialog
 import io.github.pkczc.eta.ui.components.currentGlassOverlayBackdrop
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Document
+import top.yukonga.miuix.kmp.icon.symbol.Prohibit
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -49,7 +46,12 @@ internal fun DaemonTasksDialog(
     onStop: (String) -> Unit,
     onLoadLogs: suspend (String) -> String,
 ) {
-    val body: @Composable () -> Unit = {
+    GlassDialog(
+        show = show,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = stringResource(R.string.terminal_daemon_tasks),
+        onDismissRequest = onDismiss,
+    ) {
         if (tasks.isEmpty()) {
             Text(
                 text = stringResource(R.string.terminal_daemon_empty),
@@ -65,30 +67,6 @@ internal fun DaemonTasksDialog(
                 items(items = tasks, key = { it.id }) { task ->
                     DaemonTaskRow(task = task, onStop = onStop, onLoadLogs = onLoadLogs)
                 }
-            }
-        }
-    }
-
-    when (LocalUiStyle.current) {
-        AppearanceUiStyle.COUI -> {
-            CouiNoticeDialog(
-                visible = show,
-                title = stringResource(R.string.terminal_daemon_tasks),
-                message = null,
-                scrollableContent = false,
-                onDismissRequest = onDismiss,
-            ) {
-                body()
-            }
-        }
-        AppearanceUiStyle.MIUIX -> {
-            GlassDialog(
-                show = show,
-                backdrop = currentGlassOverlayBackdrop(),
-                title = stringResource(R.string.terminal_daemon_tasks),
-                onDismissRequest = onDismiss,
-            ) {
-                body()
             }
         }
     }
@@ -133,7 +111,7 @@ private fun DaemonTaskRow(
                 )
             }
             RowIconAction(
-                icon = Icons.AutoMirrored.Rounded.Article,
+                icon = MiuixIcons.Symbol.Document,
                 contentDescription = stringResource(
                     if (logsExpanded) R.string.terminal_daemon_hide_logs else R.string.terminal_daemon_view_logs,
                 ),
@@ -147,7 +125,7 @@ private fun DaemonTaskRow(
             )
             if (task.running) {
                 RowIconAction(
-                    icon = Icons.Rounded.Stop,
+                    icon = MiuixIcons.Symbol.Prohibit,
                     contentDescription = stringResource(R.string.terminal_stop),
                     tint = colors.error,
                     onClick = { onStop(task.id) },

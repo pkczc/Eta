@@ -9,6 +9,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import org.json.JSONArray
 import org.json.JSONObject
+import io.github.pkczc.eta.agent.terminal.files.FileToolDispatcher
+import io.github.pkczc.eta.agent.terminal.files.FileToolException
+import io.github.pkczc.eta.agent.terminal.files.LocalFileToolBackend
+import io.github.pkczc.eta.agent.terminal.files.ShellFileToolBackend
+import io.github.pkczc.eta.agent.terminal.linux.LinuxEnvironmentPaths
+import io.github.pkczc.eta.agent.terminal.linux.SharedFolderMount
 
 internal class RootShellTerminalController(
     private val logger: AgentLogger,
@@ -150,7 +156,7 @@ internal class RootShellTerminalController(
             return errorJson("TERMINAL_CLOSED", "terminal controller 已关闭")
         }
 
-        val mkdirDefault = if (safeCwd == androidWorkspace()) "mkdir -p ${shellQuote(safeCwd)} && " else ""
+        val mkdirDefault = if (shouldAutoCreateDir(safeCwd, normalizedEnvironment)) "mkdir -p ${shellQuote(safeCwd)} && " else ""
         val probeMarker = TerminalExecutionProbe.marker()
         val setup = "${mkdirDefault}cd ${shellQuote(safeCwd)} && export TERM=dumb NO_COLOR=1 && {\n${TerminalExecutionProbe.script(probeMarker)}\n}"
         val setupResult = runSessionCommand(session, setup, timeoutMs = 5_000)
@@ -522,7 +528,7 @@ internal class RootShellTerminalController(
         environmentPreflight(normalizedIdentity, environment)?.let { return it }
         val safeCwd = normalizeCwd(cwd, environment, normalizedIdentity)
         val timeout = timeoutSeconds.coerceIn(1, MAX_TIMEOUT_SECONDS)
-        val setup = if (safeCwd == androidWorkspace()) "mkdir -p ${shellQuote(safeCwd)} && " else ""
+        val setup = if (shouldAutoCreateDir(safeCwd, environment)) "mkdir -p ${shellQuote(safeCwd)} && " else ""
         val probeMarker = TerminalExecutionProbe.marker()
         val fullCommand = "${setup}cd ${shellQuote(safeCwd)} && export TERM=dumb NO_COLOR=1 && {\n${TerminalExecutionProbe.script(probeMarker)}\n$trimmed\n}"
         val result = runText(
@@ -670,8 +676,17 @@ internal class RootShellTerminalController(
     private fun androidWorkspace(): String =
         executionContext.androidWorkspacePath
 
+    private fun shouldAutoCreateDir(safeCwd: String, environment: TerminalEnvironment): Boolean {
+        if (environment.isLinux) {
+            return safeCwd == executionContext.linuxWorkspacePath ||
+                safeCwd.startsWith("${executionContext.linuxWorkspacePath}/")
+        }
+        val workspace = androidWorkspace()
+        return safeCwd == workspace || safeCwd.startsWith("$workspace/")
+    }
+
     private fun normalizeCwd(cwd: String?, environment: TerminalEnvironment, identity: String): String {
-        val defaultCwd = if (environment.isLinux) executionContext.linuxWorkspacePath else androidWorkspace()
+        val defaultCwd = if (environment.isLinux) executionContext.effectiveLinuxCwd else executionContext.effectiveAndroidCwd
         val requested = cwd.orEmpty().ifEmpty { defaultCwd }
         require('\u0000' !in requested && requested.length <= 4096) { "工作目录无效或过长" }
         val environmentPath = when {

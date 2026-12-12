@@ -5,6 +5,7 @@ import io.github.pkczc.eta.core.AndroidAgentLogger
 import io.github.pkczc.eta.agent.device.RootAccess
 import io.github.pkczc.eta.agent.runtime.AgentExecutionService
 import java.io.File
+import io.github.pkczc.eta.agent.terminal.linux.LinuxEnvironmentPaths
 
 internal enum class LinuxExecutionBackend(val wireName: String) {
     CHROOT("chroot"),

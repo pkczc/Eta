@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.hook.colordirect
 
 import android.content.Intent
-import io.github.pkczc.eta.core.DexKitTargets
+import io.github.pkczc.eta.hook.support.DexKitTargets
 import io.github.pkczc.eta.core.ModuleConfig
 import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Method

@@ -1,8 +1,8 @@
 package io.github.pkczc.eta.agent.runtime
 
 import com.sun.net.httpserver.HttpServer
-import io.github.pkczc.eta.agent.model.AgentConversationToolCatalog
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.catalog.AgentConversationToolCatalog
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.agent.terminal.TerminalRuntime
 import io.github.pkczc.eta.config.Prefs
 import io.github.pkczc.eta.data.datastore.SettingsDataStore
@@ -24,6 +24,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import io.github.pkczc.eta.agent.runtime.archive.AgentRunCheckpointStore
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
+import io.github.pkczc.eta.agent.runtime.ipc.AgentUiHandoffPayload
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

@@ -6,8 +6,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Parcel
 import io.github.pkczc.eta.agent.voice.EtaAssistantOverlayService
-import io.github.pkczc.eta.ui.app.ArchivedConversationRequest
-import io.github.pkczc.eta.ui.voice.ACTION_SPEECH_SETTINGS
+import io.github.pkczc.eta.ui.state.ArchivedConversationRequest
+import io.github.pkczc.eta.ui.components.ACTION_SPEECH_SETTINGS
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +38,7 @@ class MainActivityLaunchRequestsTest {
             archivedConversation = ArchivedConversationRequest("source", "archive"),
             speechSettings = true,
             terminal = true,
+            mcpServerHost = true,
         )
 
         val restored = MainActivityLaunchRequests.restore(
@@ -65,6 +66,10 @@ class MainActivityLaunchRequestsTest {
         assertEquals(
             MainActivityLaunchRequests(terminal = true),
             restored.accept(Intent(MainActivity.ACTION_OPEN_TERMINAL)),
+        )
+        assertEquals(
+            MainActivityLaunchRequests(mcpServerHost = true),
+            restored.accept(Intent(MainActivity.ACTION_OPEN_MCP_SERVER_HOST)),
         )
         assertEquals(
             MainActivityLaunchRequests(speechSettings = true),

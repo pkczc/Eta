@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.agent.tool
 
 import io.github.pkczc.eta.agent.imagegen.ImageGenToolCatalog
-import io.github.pkczc.eta.agent.model.AgentToolCatalog
+import io.github.pkczc.eta.agent.model.catalog.AgentToolCatalog
 import io.github.pkczc.eta.agent.roleplay.CharacterMemoryTools
 import org.json.JSONArray
 import org.json.JSONObject

@@ -6,7 +6,7 @@ import io.github.libxposed.api.XposedModuleInterface.ModuleLoadedParam
 import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam
 import io.github.libxposed.api.XposedModuleInterface.SystemServerStartingParam
 import io.github.pkczc.eta.config.Prefs
-import io.github.pkczc.eta.core.HookInstallation
+import io.github.pkczc.eta.hook.support.HookInstallation
 import io.github.pkczc.eta.core.ModuleConfig
 import io.github.pkczc.eta.core.ModuleLogger
 import io.github.pkczc.eta.core.safeLogType

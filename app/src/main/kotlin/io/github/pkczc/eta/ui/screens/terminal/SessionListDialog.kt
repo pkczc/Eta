@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -22,17 +19,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.pkczc.eta.R
 import io.github.pkczc.eta.agent.terminal.TerminalEnvironment
-import io.github.pkczc.eta.data.model.AppearanceUiStyle
-import io.github.pkczc.eta.ui.app.LocalUiStyle
-import io.github.pkczc.eta.ui.app.displayName
+import io.github.pkczc.eta.ui.state.displayName
 import io.github.pkczc.eta.ui.components.EtaMonospace
 import io.github.pkczc.eta.ui.components.StatusSuccess
-import io.github.pkczc.eta.ui.components.coui.CouiConfirmDialog
 import io.github.pkczc.eta.ui.components.currentGlassOverlayBackdrop
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassDialog
 import top.yukonga.miuix.kmp.glass.GlassDialogButton
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -56,7 +53,12 @@ internal fun SessionListDialog(
     onClose: (String) -> Unit,
     onNew: () -> Unit,
 ) {
-    val listBody: @Composable () -> Unit = {
+    GlassDialog(
+        show = show,
+        backdrop = currentGlassOverlayBackdrop(),
+        title = stringResource(R.string.terminal_sessions),
+        onDismissRequest = onDismiss,
+    ) {
         if (rows.isEmpty()) {
             Text(
                 text = stringResource(R.string.terminal_session_empty),
@@ -79,44 +81,17 @@ internal fun SessionListDialog(
                 }
             }
         }
-    }
-
-    when (LocalUiStyle.current) {
-        AppearanceUiStyle.COUI -> {
-            CouiConfirmDialog(
-                visible = show,
-                title = stringResource(R.string.terminal_sessions),
-                message = null,
-                confirmText = stringResource(R.string.terminal_new_session),
-                cancelText = stringResource(R.string.action_close),
-                scrollableContent = false,
-                onConfirm = { onNew(); onDismiss() },
-                onDismissRequest = onDismiss,
-            ) {
-                listBody()
-            }
-        }
-        AppearanceUiStyle.MIUIX -> {
-            GlassDialog(
-                show = show,
-                backdrop = currentGlassOverlayBackdrop(),
-                title = stringResource(R.string.terminal_sessions),
-                onDismissRequest = onDismiss,
-            ) {
-                listBody()
-                GlassDialogButton(
-                    onClick = { onNew(); onDismiss() },
-                    role = GlassDialogButtonRole.Primary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.terminal_new_session),
-                        style = MiuixTheme.textStyles.button,
-                    )
-                }
-            }
+        GlassDialogButton(
+            onClick = { onNew(); onDismiss() },
+            role = GlassDialogButtonRole.Primary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.terminal_new_session),
+                style = MiuixTheme.textStyles.button,
+            )
         }
     }
 }
@@ -183,12 +158,12 @@ private fun SessionRow(
             }
         }
         RowIconAction(
-            icon = Icons.Rounded.RestartAlt,
+            icon = MiuixIcons.Symbol.Refresh,
             contentDescription = stringResource(R.string.terminal_restart_session),
             onClick = onRestart,
         )
         RowIconAction(
-            icon = Icons.Rounded.Close,
+            icon = MiuixIcons.Symbol.Close1,
             contentDescription = stringResource(R.string.terminal_close_session),
             onClick = onClose,
         )

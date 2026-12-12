@@ -2,7 +2,7 @@ package io.github.pkczc.eta.agent.tool
 
 import io.github.pkczc.eta.data.db.EtaDatabase
 import android.content.Context
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.agent.skill.SkillIndexService
 import io.github.pkczc.eta.agent.skill.SkillResourceReader
 import io.github.pkczc.eta.core.AgentLogger

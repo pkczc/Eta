@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.agent.imagegen
 
 import android.content.Context
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import io.github.pkczc.eta.agent.runtime.AgentRunController
 import io.github.pkczc.eta.core.AndroidAgentLogger
 import io.github.pkczc.eta.core.safeLogType

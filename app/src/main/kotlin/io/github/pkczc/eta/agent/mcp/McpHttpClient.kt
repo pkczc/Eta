@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.agent.mcp
 
 import io.github.pkczc.eta.R
-import io.github.pkczc.eta.agent.model.AgentHttpClient
+import io.github.pkczc.eta.agent.model.provider.AgentHttpClient
 import io.github.pkczc.eta.core.AppStrings
 import io.github.pkczc.eta.data.model.McpDiscoveryTruncation
 import io.github.pkczc.eta.data.model.McpProtocolMode

@@ -10,12 +10,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -24,14 +28,10 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ClipEntry
@@ -63,22 +62,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import io.github.pkczc.eta.R
 import io.github.pkczc.eta.agent.terminal.isLinux
-import io.github.pkczc.eta.data.model.AppearanceUiStyle
-import io.github.pkczc.eta.ui.app.LocalUiStyle
-import io.github.pkczc.eta.ui.app.TerminalBlockUi
-import io.github.pkczc.eta.ui.app.UserTerminalStore
+import io.github.pkczc.eta.ui.state.TerminalBlockUi
+import io.github.pkczc.eta.ui.state.UserTerminalStore
 import io.github.pkczc.eta.ui.components.EtaMonospace
-import io.github.pkczc.eta.ui.components.EtaTopLayer
+import io.github.pkczc.eta.ui.components.TopLayer
 import io.github.pkczc.eta.ui.components.ansiPlainText
 import io.github.pkczc.eta.ui.components.ansiToAnnotatedString
-import io.github.pkczc.eta.ui.components.coui.CouiButton
-import io.github.pkczc.eta.ui.components.coui.CouiButtonRole
-import io.github.pkczc.eta.ui.components.coui.CouiMenu
-import io.github.pkczc.eta.ui.components.coui.CouiMenuAnchor
-import io.github.pkczc.eta.ui.components.coui.CouiMenuItem
-import io.github.pkczc.eta.ui.components.coui.couiMenuAnchor
-import io.github.pkczc.eta.ui.components.coui.rememberCouiMenuAnchor
 import io.github.pkczc.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.pkczc.eta.ui.layout.horizontalCutoutPadding
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -89,10 +80,16 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassPopup
 import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import io.github.pkczc.eta.ui.components.rememberSymbolVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.Copy
-import top.yukonga.miuix.kmp.icon.glass.Reply
+import top.yukonga.miuix.kmp.icon.symbol.Computer
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Prohibit
+import top.yukonga.miuix.kmp.icon.symbol.Reset
+import top.yukonga.miuix.kmp.icon.symbol.Send
 import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -105,7 +102,7 @@ internal fun UserTerminalScreen(
     onOpenEnvironment: () -> Unit,
     onOpenConsole: (() -> Unit)? = null,
 ) {
-    val state by store.uiState.collectAsState()
+    val state by store.uiState.collectAsStateWithLifecycle()
     val input = remember { TextFieldState() }
     var showTasks by remember { mutableStateOf(false) }
     var showSessions by remember { mutableStateOf(false) }
@@ -141,8 +138,9 @@ internal fun UserTerminalScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MiuixTheme.colorScheme.surface)
+            .horizontalCutoutPadding()
             .imePadding()
-            .navigationBarsPadding(),
+            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
     ) {
         TerminalToolbar(
             environment = state.environment,
@@ -259,18 +257,16 @@ private fun CommandBlock(
     val colors = MiuixTheme.colorScheme
     val exitCode = block.exitCode
     val failed = exitCode != null && exitCode != 0
-    val anchor = rememberCouiMenuAnchor()
     Box {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { blockBounds = it.boundsInWindow() }
-                .couiMenuAnchor(anchor)
                 .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
-                    onLongClick = { anchor.open { showMenu = true } },
+                    onLongClick = { showMenu = true },
                 ),
         ) {
             if (block.cwdAtStart.isNotEmpty()) {
@@ -302,7 +298,6 @@ private fun CommandBlock(
         BlockMenu(
             show = showMenu,
             hasOutput = block.output.isNotEmpty(),
-            anchor = anchor,
             anchorBounds = blockBounds,
             onDismiss = { showMenu = false },
             onCopyCommand = { scope.launch { clipboard.setPlainText(block.command) } },
@@ -356,7 +351,6 @@ private suspend fun Clipboard.setPlainText(text: String) {
 private fun BlockMenu(
     show: Boolean,
     hasOutput: Boolean,
-    anchor: CouiMenuAnchor,
     anchorBounds: Rect,
     onDismiss: () -> Unit,
     onCopyCommand: () -> Unit,
@@ -366,66 +360,40 @@ private fun BlockMenu(
     val copyCommandText = stringResource(R.string.terminal_copy_command)
     val copyOutputText = stringResource(R.string.terminal_copy_output)
     val reinputText = stringResource(R.string.terminal_reinput)
-    when (LocalUiStyle.current) {
-        AppearanceUiStyle.COUI -> {
-            val menuItems = remember(copyCommandText, copyOutputText, reinputText, hasOutput) {
-                listOf(
-                    CouiMenuItem(value = 0, text = copyCommandText),
-                    CouiMenuItem(value = 1, text = copyOutputText, enabled = hasOutput),
-                    CouiMenuItem(value = 2, text = reinputText),
-                )
-            }
-            CouiMenu(
-                expanded = show,
-                onDismissRequest = onDismiss,
-                items = menuItems,
-                onItemClick = { item ->
+    val overlayBackdrop = currentGlassOverlayBackdrop()
+    TopLayer {
+        GlassPopup(
+            show = show,
+            onDismissRequest = onDismiss,
+            anchorBounds = anchorBounds,
+            backdrop = overlayBackdrop,
+        ) {
+            val copyIcon = rememberSymbolVector(MiuixIcons.Symbol.Copy)
+            GlassPopupItem(
+                text = copyCommandText,
+                icon = copyIcon,
+                onClick = {
                     onDismiss()
-                    when (item.value) {
-                        0 -> onCopyCommand()
-                        1 -> onCopyOutput()
-                        2 -> onReinput()
-                    }
+                    onCopyCommand()
                 },
-                anchor = anchor,
             )
-        }
-        AppearanceUiStyle.MIUIX -> {
-            val overlayBackdrop = currentGlassOverlayBackdrop()
-            EtaTopLayer {
-                GlassPopup(
-                    show = show,
-                    onDismissRequest = onDismiss,
-                    anchorBounds = anchorBounds,
-                    backdrop = overlayBackdrop,
-                ) {
-                    GlassPopupItem(
-                        text = copyCommandText,
-                        icon = MiuixIcons.Glass.Copy,
-                        onClick = {
-                            onDismiss()
-                            onCopyCommand()
-                        },
-                    )
-                    GlassPopupItem(
-                        text = copyOutputText,
-                        icon = MiuixIcons.Glass.Copy,
-                        enabled = hasOutput,
-                        onClick = {
-                            onDismiss()
-                            onCopyOutput()
-                        },
-                    )
-                    GlassPopupItem(
-                        text = reinputText,
-                        icon = MiuixIcons.Glass.Reply,
-                        onClick = {
-                            onDismiss()
-                            onReinput()
-                        },
-                    )
-                }
-            }
+            GlassPopupItem(
+                text = copyOutputText,
+                icon = copyIcon,
+                enabled = hasOutput,
+                onClick = {
+                    onDismiss()
+                    onCopyOutput()
+                },
+            )
+            GlassPopupItem(
+                text = reinputText,
+                icon = rememberSymbolVector(MiuixIcons.Symbol.Reset),
+                onClick = {
+                    onDismiss()
+                    onReinput()
+                },
+            )
         }
     }
 }
@@ -500,7 +468,9 @@ private fun InputPanel(
                     modifier = Modifier.padding(end = 8.dp),
                 ) {
                     Icon(
-                        imageVector = if (stopMode) Icons.Rounded.Stop else Icons.Rounded.ArrowUpward,
+                        painter = rememberSymbolPainter(
+                            if (stopMode) MiuixIcons.Symbol.Prohibit else MiuixIcons.Symbol.Send,
+                        ),
                         contentDescription = stringResource(
                             if (stopMode) R.string.terminal_stop else R.string.terminal_send,
                         ),
@@ -520,7 +490,7 @@ private fun InputPanel(
 @Composable
 private fun LinuxGuide(onOpenEnvironment: () -> Unit) {
     TerminalPlaceholder(
-        icon = Icons.Rounded.Terminal,
+        icon = MiuixIcons.Symbol.Computer,
         message = stringResource(R.string.terminal_linux_not_ready),
         actionText = stringResource(R.string.terminal_open_environment),
         onAction = onOpenEnvironment,
@@ -530,7 +500,7 @@ private fun LinuxGuide(onOpenEnvironment: () -> Unit) {
 @Composable
 private fun EmptyHint(message: String? = null) {
     TerminalPlaceholder(
-        icon = Icons.Rounded.Terminal,
+        icon = MiuixIcons.Symbol.Computer,
         message = message ?: stringResource(R.string.terminal_empty_hint),
     )
 }
@@ -538,7 +508,7 @@ private fun EmptyHint(message: String? = null) {
 /** 终端区域的居中占位：空态、环境未就绪与会话断开共用同一种层级与留白。 */
 @Composable
 internal fun TerminalPlaceholder(
-    icon: ImageVector,
+    icon: VariableSymbol,
     message: String,
     modifier: Modifier = Modifier,
     actionText: String? = null,
@@ -561,7 +531,7 @@ internal fun TerminalPlaceholder(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = icon,
+                painter = rememberSymbolPainter(icon),
                 contentDescription = null,
                 modifier = Modifier.size(26.dp),
                 tint = colors.onSurfaceVariantSummary,
@@ -575,36 +545,19 @@ internal fun TerminalPlaceholder(
             modifier = Modifier.padding(top = 14.dp),
         )
         if (actionText != null && onAction != null) {
-            if (LocalUiStyle.current == AppearanceUiStyle.COUI) {
-                CouiButton(
-                    text = actionText,
-                    onClick = onAction,
-                    role = CouiButtonRole.Primary,
-                    modifier = Modifier.padding(top = 18.dp),
-                )
-            } else {
-                TextButton(
-                    text = actionText,
-                    onClick = onAction,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.padding(top = 18.dp),
-                )
-            }
+            TextButton(
+                text = actionText,
+                onClick = onAction,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.padding(top = 18.dp),
+            )
         }
         if (secondaryActionText != null && onSecondaryAction != null) {
-            if (LocalUiStyle.current == AppearanceUiStyle.COUI) {
-                CouiButton(
-                    text = secondaryActionText,
-                    onClick = onSecondaryAction,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            } else {
-                TextButton(
-                    text = secondaryActionText,
-                    onClick = onSecondaryAction,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
+            TextButton(
+                text = secondaryActionText,
+                onClick = onSecondaryAction,
+                modifier = Modifier.padding(top = 12.dp),
+            )
         }
     }
 }

@@ -3,7 +3,7 @@ package io.github.pkczc.eta.data.repository
 import android.content.Context
 import io.github.pkczc.eta.EtaApp
 import io.github.pkczc.eta.agent.terminal.LinuxDistribution
-import io.github.pkczc.eta.agent.terminal.LinuxEnvironmentPaths
+import io.github.pkczc.eta.agent.terminal.linux.LinuxEnvironmentPaths
 import io.github.pkczc.eta.agent.terminal.LinuxExecutionBackend
 import java.io.File
 import io.github.pkczc.eta.data.datastore.SettingsDataStore

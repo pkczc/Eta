@@ -1,16 +1,16 @@
 package io.github.pkczc.eta.hook.breeno
 
 import io.github.pkczc.eta.R
-import io.github.pkczc.eta.agent.model.AgentModelClient
-import io.github.pkczc.eta.agent.runtime.AgentEvent
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
+import io.github.pkczc.eta.agent.runtime.ipc.AgentEvent
 import io.github.pkczc.eta.agent.runtime.AgentAppContext
-import io.github.pkczc.eta.agent.runtime.AgentExternalArchivePayload
-import io.github.pkczc.eta.agent.runtime.AgentRuntimeClient
-import io.github.pkczc.eta.agent.runtime.AgentRuntimeWire
-import io.github.pkczc.eta.core.DexKitTargets
-import io.github.pkczc.eta.core.HookInstallation
-import io.github.pkczc.eta.core.HookRegistrar
-import io.github.pkczc.eta.core.HookSupport
+import io.github.pkczc.eta.agent.runtime.archive.AgentExternalArchivePayload
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeClient
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
+import io.github.pkczc.eta.hook.support.DexKitTargets
+import io.github.pkczc.eta.hook.support.HookInstallation
+import io.github.pkczc.eta.hook.support.HookRegistrar
+import io.github.pkczc.eta.hook.support.HookSupport
 import io.github.pkczc.eta.core.ModuleLogger
 import io.github.pkczc.eta.core.safeLogType
 import io.github.pkczc.eta.core.toSafeLogToken

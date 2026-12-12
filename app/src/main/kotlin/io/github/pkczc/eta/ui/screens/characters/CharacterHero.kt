@@ -21,21 +21,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
@@ -46,20 +45,23 @@ import androidx.compose.ui.unit.dp
 import io.github.pkczc.eta.R
 import io.github.pkczc.eta.agent.roleplay.CharacterMacros
 import io.github.pkczc.eta.agent.roleplay.CharacterProfile
-import io.github.pkczc.eta.data.model.AppearanceUiStyle
-import io.github.pkczc.eta.ui.app.LocalUiStyle
 import io.github.pkczc.eta.ui.components.CharacterAvatar
-import io.github.pkczc.eta.ui.components.coui.CouiButton
-import io.github.pkczc.eta.ui.components.coui.CouiButtonRole
+import io.github.pkczc.eta.ui.components.monogramGradient
 import io.github.pkczc.eta.ui.components.rememberCharacterImage
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Favorites
+import top.yukonga.miuix.kmp.icon.symbol.FavoritesFill
+import top.yukonga.miuix.kmp.icon.symbol.Ok
+import top.yukonga.miuix.kmp.icon.symbol.TakePhoto
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val HeroAvatarWidth = 132.dp
@@ -83,8 +85,39 @@ internal fun CharacterHero(
     val card = profile.card
     val description = remember(card, userName) { CharacterMacros.expand(card.description, card, userName) }
     val colors = MiuixTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
     val image = rememberCharacterImage(profile.avatarPath, HeroAvatarHeight)
-    Box(modifier = Modifier.fillMaxWidth()) {
+    val glowColor = remember(card.name) { monogramGradient(card.name).first() }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .then(
+                if (image == null) {
+                    Modifier.drawBehind {
+                        val centerY = 12.dp.toPx() + HeroAvatarHeight.toPx() * 0.5f
+                        val radius = minOf(size.width * 0.52f, (size.height - centerY).coerceAtLeast(1f))
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                0f to glowColor.copy(alpha = if (isDark) 0.20f else 0.13f),
+                                0.55f to glowColor.copy(alpha = if (isDark) 0.06f else 0.04f),
+                                1f to Color.Transparent,
+                                center = Offset(size.width * 0.5f, centerY),
+                                radius = radius,
+                            ),
+                        )
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0f to colors.surface,
+                                0.22f to Color.Transparent,
+                            ),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
         if (image != null) {
             CharacterAvatar(
                 name = card.name,
@@ -95,22 +128,22 @@ internal fun CharacterHero(
                 modifier = Modifier
                     .matchParentSize()
                     .blur(56.dp)
-                    .alpha(0.4f),
+                    .alpha(0.36f),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        // 上下两端都融回页面底色：顶部不在顶栏下切出硬边，底部自然接到下方分组。
+                        Brush.verticalGradient(
+                            0f to colors.surface,
+                            0.20f to colors.surface.copy(alpha = 0f),
+                            0.68f to colors.surface.copy(alpha = 0.25f),
+                            1f to colors.surface,
+                        ),
+                    ),
             )
         }
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    // 上下两端都融回页面底色：顶部不在顶栏下切出硬边，底部自然接到下方分组。
-                    Brush.verticalGradient(
-                        0f to colors.background,
-                        0.18f to colors.background.copy(alpha = 0f),
-                        0.6f to colors.background.copy(alpha = 0.2f),
-                        1f to colors.background,
-                    ),
-                ),
-        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -141,7 +174,7 @@ internal fun CharacterHero(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.PhotoCamera,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.TakePhoto),
                         contentDescription = stringResource(R.string.character_action_change_avatar),
                         modifier = Modifier.size(18.dp),
                         tint = colors.onSurface,
@@ -162,7 +195,9 @@ internal fun CharacterHero(
                 )
                 IconButton(onClick = onToggleFavorite, enabled = !busy, minWidth = 36.dp, minHeight = 36.dp) {
                     Icon(
-                        imageVector = if (card.favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        painter = rememberSymbolPainter(
+                            if (card.favorite) MiuixIcons.Symbol.FavoritesFill else MiuixIcons.Symbol.Favorites,
+                        ),
                         contentDescription = stringResource(
                             if (card.favorite) R.string.character_action_unfavorite else R.string.character_action_favorite,
                         ),
@@ -223,24 +258,13 @@ internal fun CharacterHero(
                 )
             }
             Spacer(Modifier.height(20.dp))
-            val startChatText = stringResource(R.string.character_action_start_chat)
-            if (LocalUiStyle.current == AppearanceUiStyle.COUI) {
-                CouiButton(
-                    text = startChatText,
-                    enabled = !busy,
-                    onClick = onStart,
-                    role = CouiButtonRole.Primary,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                TextButton(
-                    text = startChatText,
-                    enabled = !busy,
-                    onClick = onStart,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
-            }
+            TextButton(
+                text = stringResource(R.string.character_action_start_chat),
+                enabled = !busy,
+                onClick = onStart,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
         }
     }
 }
@@ -298,7 +322,7 @@ internal fun GreetingPager(
                         ) {
                             if (page == pagerState.settledPage) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Check,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                                     contentDescription = stringResource(R.string.character_greeting_selected),
                                     modifier = Modifier.size(12.dp),
                                     tint = colors.onPrimary,

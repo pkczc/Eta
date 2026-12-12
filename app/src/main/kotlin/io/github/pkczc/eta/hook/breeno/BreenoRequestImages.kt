@@ -1,7 +1,7 @@
 package io.github.pkczc.eta.hook.breeno
 
 import io.github.pkczc.eta.agent.media.AgentImageCodec
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 
 import android.content.Context
 import android.os.SystemClock

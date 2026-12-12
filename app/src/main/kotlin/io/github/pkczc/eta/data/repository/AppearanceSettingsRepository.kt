@@ -2,7 +2,6 @@ package io.github.pkczc.eta.data.repository
 
 import io.github.pkczc.eta.data.datastore.SettingsDataStore
 import io.github.pkczc.eta.data.model.AppearanceSettings
-import io.github.pkczc.eta.data.model.AppearanceUiStyle
 import kotlinx.coroutines.flow.Flow
 
 object AppearanceSettingsRepository {
@@ -16,9 +15,5 @@ object AppearanceSettingsRepository {
 
     suspend fun update(transform: (AppearanceSettings) -> AppearanceSettings) {
         SettingsDataStore.updateAppearanceSettings(transform)
-    }
-
-    suspend fun selectUiStyle(style: AppearanceUiStyle) {
-        SettingsDataStore.selectUiStyle(style)
     }
 }

@@ -63,7 +63,7 @@ Bring your own **API key (BYOK)** or sign in with a **Codex (ChatGPT) / Grok sub
 
 ### Autonomous Orchestration & Mobile Toolbox
 
-- **Parallel Subagents**: Runs multiple isolated Subagents concurrently (built-in `explore`, `coder`, `plan`, plus custom templates), with optional lighter Secondary Model selection and live step inspection in chat.
+- **Parallel Subagents**: Dispatches multiple subtasks concurrently in isolated contexts—supporting read-only sandboxing, prompt-cache-preserving `fork` cloning, and cross-turn resumption—with an optional fast lightweight worker model for parallel research and coding, plus live inspection and individual stop controls in chat.
 - **Scheduled Tasks**: Supports one-time, recurring, and Cron background execution with change-only alerts or silent archiving—creatable and manageable directly in conversation.
 - **Mobile Terminal, Linux & Vibe Coding**: Delivers full desktop-grade Coding Agent capabilities—file editing, search, and shell execution—backed by a complete Alpine / Debian Linux environment (rootless PRoot or root chroot) so you can write code and build projects freely on your phone; also includes a PTY console independently redesigned and built for mobile touch devices that runs TUIs such as Claude Code and Codex, alongside background daemons and file management.
 - **Web Browser & AI Image Generation**: Web search plus a takeover-ready built-in browser; native text-to-image and image editing across 6 providers (Gemini, OpenAI, xAI, Doubao, Qwen, SiliconFlow) with chat cards and a gallery.
@@ -73,7 +73,7 @@ Bring your own **API key (BYOK)** or sign in with a **Codex (ChatGPT) / Grok sub
 - **Model Ecosystem**: Supports OpenAI (Chat Completions / Responses), Anthropic, and Gemini (including Google Cloud Vertex AI) protocols; includes 12 built-in providers, custom endpoints, `models.dev` catalog import, and **Codex (ChatGPT) / Grok subscription sign-in**.
 - **Emotional Companionship & Tavern Ecosystem**: Create custom characters and stay compatible with the SillyTavern ecosystem—supporting PNG / JSON character card import & export, user personas, embedded worldbooks, isolated story memory, and in-place editing/regeneration—while still accessing your phone's personal context and tools.
 - **Memory & Extensions**: Local `MEMORY.md` long-term memory, Skills from GitHub or ZIP, and remote Streamable HTTP MCP tools.
-- **Native Polish**: Mid-run queuing and steering, conversation branching, native LaTeX math rendering, **Miuix / COUI** dual native UI styles, and English / Simplified / Traditional Chinese UI.
+- **Native Polish**: Mid-run queuing and steering, conversation branching, native LaTeX math rendering, a native **Miuix** UI, and English / Simplified / Traditional Chinese localization.
 
 ## Where Eta Fits
 
@@ -142,13 +142,13 @@ For feature requests, bug reports, or contributions, feel free to share your ide
 - [Pi Coding Agent](https://github.com/earendil-works/pi): the main reference for Eta's agent runtime, including the agent loop, tool calling, steering, and transcript state management.
 - [OmniBot](https://github.com/omnimind-ai/OmniBot): a reference project for AI agents on Android.
 - [libxposed API](https://github.com/libxposed/api): the modern Xposed API.
-- [Miuix](https://github.com/compose-miuix-ui/miuix) and [COUI](https://github.com/suqi8/coui): UI component libraries.
+- [Miuix](https://github.com/compose-miuix-ui/miuix): UI component library.
 
 ## License
 
 Copyright © 2026 [蛮吉 (Mangi-11)](https://github.com/Mangi-11)
 
-Copyright ? 2026 [pkczc](https://github.com/pkczc/Eta) (secondary modifications)
+Copyright © 2026 [pkczc](https://github.com/pkczc/Eta) (secondary modifications)
 
 This project is open source under GPL-3.0; see [LICENSE](LICENSE) for details.
 

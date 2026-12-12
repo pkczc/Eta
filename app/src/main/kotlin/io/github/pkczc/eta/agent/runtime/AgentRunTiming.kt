@@ -2,6 +2,7 @@ package io.github.pkczc.eta.agent.runtime
 
 import android.os.SystemClock
 import io.github.pkczc.eta.core.AgentLogger
+import io.github.pkczc.eta.agent.runtime.ipc.AgentEvent
 
 /** 记录首请求关键边界，区分本地准备、网络握手和模型首 Token 延迟。 */
 internal class AgentRunTiming(

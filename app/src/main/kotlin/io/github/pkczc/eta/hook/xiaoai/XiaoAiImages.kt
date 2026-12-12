@@ -1,6 +1,6 @@
 package io.github.pkczc.eta.hook.xiaoai
 
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 import java.io.File
 import java.io.FileInputStream
 

@@ -7,7 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import io.github.pkczc.eta.R
-import io.github.pkczc.eta.agent.runtime.AgentRuntimeWire
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
 import io.github.pkczc.eta.core.AndroidAgentLogger
 import io.github.pkczc.eta.core.safeLogType
 import io.github.pkczc.eta.data.model.ScheduledTask

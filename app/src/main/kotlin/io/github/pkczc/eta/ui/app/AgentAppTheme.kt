@@ -9,38 +9,29 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import io.github.pkczc.eta.data.model.AppearanceAccentColor
 import io.github.pkczc.eta.data.model.AppearancePaletteStyle
 import io.github.pkczc.eta.data.model.AppearanceSettings
 import io.github.pkczc.eta.data.model.AppearanceThemeMode
-import io.github.pkczc.eta.data.model.AppearanceUiStyle
+import io.github.pkczc.eta.data.model.DEFAULT_APPEARANCE_DENSITY_SCALE
+import io.github.pkczc.eta.data.model.normalizeAppearanceDensityScale
 import io.github.pkczc.eta.ui.components.DemandSceneBackdrop
-import io.github.pkczc.eta.ui.components.EtaTopLayerHost
-import io.github.pkczc.eta.ui.components.EtaTopLayerState
+import io.github.pkczc.eta.ui.components.TopLayerHost
+import io.github.pkczc.eta.ui.components.TopLayerState
 import io.github.pkczc.eta.ui.components.captureGlassBackdrop
 import io.github.pkczc.eta.ui.components.rememberGlassBackdrop
-import io.github.pkczc.eta.ui.components.coui.CouiBackdropContent
-import io.github.pkczc.eta.ui.components.coui.rememberCouiPageBackdrop
-import io.github.suqi8.coui.kmp.basic.Scaffold as CouiScaffold
-import io.github.suqi8.coui.kmp.effect.LocalCOUIMaterialEffectEnabled
-import io.github.suqi8.coui.kmp.squircle.LocalSquircleEnabled as LocalCouiSquircleEnabled
-import io.github.suqi8.coui.kmp.theme.COUITheme
-import io.github.suqi8.coui.kmp.theme.LocalContentColor as LocalCouiContentColor
-import io.github.suqi8.coui.kmp.theme.darkColorScheme
-import io.github.suqi8.coui.kmp.theme.lightColorScheme
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
+import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
@@ -53,8 +44,8 @@ import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 fun AgentAppTheme(
     appearance: AppearanceSettings,
     provideGlassHost: Boolean = false,
+    applyDensityScale: Boolean = true,
     onResolvedDarkModeChange: (Boolean) -> Unit = {},
-    systemOverlay: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -63,143 +54,64 @@ fun AgentAppTheme(
         AppearanceThemeMode.LIGHT -> false
         AppearanceThemeMode.DARK -> true
     }
-    val colorSchemeMode = when {
-        !appearance.monetEnabled && appearance.themeMode == AppearanceThemeMode.LIGHT -> ColorSchemeMode.Light
-        !appearance.monetEnabled && appearance.themeMode == AppearanceThemeMode.DARK -> ColorSchemeMode.Dark
-        !appearance.monetEnabled -> ColorSchemeMode.System
-        appearance.themeMode == AppearanceThemeMode.LIGHT -> ColorSchemeMode.MonetLight
-        appearance.themeMode == AppearanceThemeMode.DARK -> ColorSchemeMode.MonetDark
-        else -> ColorSchemeMode.MonetSystem
-    }
-    val systemSeedColor = if (
-        appearance.monetEnabled &&
-        appearance.accentColor == AppearanceAccentColor.SYSTEM &&
-        appearance.paletteStyle != AppearancePaletteStyle.TONAL_SPOT
-    ) {
-        platformDynamicColors(isDark).primary
-    } else {
-        null
-    }
-    val keyColor = when {
-        !appearance.monetEnabled -> null
-        appearance.accentColor == AppearanceAccentColor.SYSTEM -> systemSeedColor
-        else -> appearance.accentColor.seedColor()
-    }
-    val controller = remember(appearance, colorSchemeMode, keyColor, isDark) {
-        ThemeController(
-            colorSchemeMode = colorSchemeMode,
-            keyColor = keyColor,
-            colorSpec = ThemeColorSpec.Spec2025,
-            paletteStyle = appearance.paletteStyle.toMiuixPaletteStyle(),
-            isDark = isDark,
-        )
-    }
+    val controller = rememberAppearanceThemeController(
+        appearance = appearance,
+        isDark = isDark,
+        preserveSystemMode = true,
+    )
 
-    LaunchedEffect(isDark) { onResolvedDarkModeChange(isDark) }
-
-    val currentContent by rememberUpdatedState(content)
-    // 切换 UI 样式时移动同一内容树，保留导航栈、页面草稿与正在运行的任务状态。
-    val scopedContent = remember { movableContentOf { currentContent() } }
+    var lastNotifiedDarkMode by remember { mutableStateOf<Boolean?>(null) }
+    SideEffect {
+        if (lastNotifiedDarkMode != isDark) {
+            lastNotifiedDarkMode = isDark
+            onResolvedDarkModeChange(isDark)
+        }
+    }
 
     MiuixTheme(controller = controller) {
-        val baseMiuixColors = MiuixTheme.colorScheme
-        val pureBlack = appearance.monetEnabled && appearance.pureBlackEnabled && isDark
-        val couiNative = remember(isDark) { if (isDark) darkColorScheme() else lightColorScheme() }
-        val themedMiuixColors = remember(
-            baseMiuixColors,
-            appearance.uiStyle,
-            pureBlack,
-            isDark,
-        ) {
-            when {
-                appearance.uiStyle == AppearanceUiStyle.COUI -> {
-                    val accentContainer = couiNative.primary.copy(alpha = if (isDark) 0.22f else 0.12f)
-                    baseMiuixColors.copy(
-                        primary = couiNative.primary,
-                        onPrimary = couiNative.labelOnColor,
-                        primaryContainer = accentContainer,
-                        onPrimaryContainer = couiNative.primary,
-                        secondaryContainer = couiNative.container12,
-                        onSecondaryContainer = couiNative.labelPrimary,
-                        tertiaryContainer = accentContainer,
-                        onTertiaryContainer = couiNative.primary,
-                        background = couiNative.backgroundWithCard,
-                        surface = couiNative.backgroundWithCard,
-                        surfaceContainer = couiNative.cardBackground,
-                        surfaceContainerHigh = couiNative.cardPressed,
-                        surfaceContainerHighest = couiNative.containerSolid,
-                        onBackground = couiNative.labelPrimary,
-                        onSurface = couiNative.labelPrimary,
-                        onSurfaceContainer = couiNative.labelPrimary,
-                        onSurfaceVariantSummary = couiNative.labelSecondary,
-                        onSurfaceVariantActions = couiNative.labelSecondary,
-                        outline = couiNative.divider,
-                        dividerLine = couiNative.divider,
-                        error = couiNative.error,
-                        onError = couiNative.onError,
-                    )
-                }
-                pureBlack -> baseMiuixColors.copy(
-                    background = Color.Black,
-                    surface = Color.Black,
+        val baseColors = MiuixTheme.colorScheme
+        val themedColors = remember(baseColors, appearance.monetEnabled, appearance.pureBlackEnabled, isDark) {
+            applyPureBlackBackground(baseColors, appearance, isDark)
+        }
+        val baseDensity = LocalDensity.current
+        val effectiveScale = if (applyDensityScale) {
+            normalizeAppearanceDensityScale(appearance.densityScale)
+        } else {
+            DEFAULT_APPEARANCE_DENSITY_SCALE
+        }
+        val appDensity = remember(baseDensity, effectiveScale) {
+            if (effectiveScale == DEFAULT_APPEARANCE_DENSITY_SCALE) {
+                baseDensity
+            } else {
+                Density(
+                    density = baseDensity.density * effectiveScale,
+                    fontScale = baseDensity.fontScale,
                 )
-                else -> baseMiuixColors
             }
         }
 
-        val blurSupported = isRuntimeShaderSupported()
-        val couiMaterialSupported = blurSupported && !systemOverlay && LocalView.current.isHardwareAccelerated
-
-        MiuixTheme(colors = themedMiuixColors) {
+        MiuixTheme(colors = themedColors) {
             CompositionLocalProvider(
-                LocalContentColor provides themedMiuixColors.onBackground,
+                LocalContentColor provides themedColors.onBackground,
                 LocalAppearanceSettings provides appearance,
-                LocalUiStyle provides appearance.uiStyle,
+                LocalResolvedDarkMode provides isDark,
+                LocalPlatformDensity provides baseDensity,
+                LocalDensity provides appDensity,
             ) {
-                if (appearance.uiStyle == AppearanceUiStyle.COUI) {
-                    // 使用 colors 重载避免拉入 COUI ThemeController 对 material-color-utilities 5.0
-                    // 旧包的静态引用（Miuix 0.9.5-beta02 已升级至 6.0.0）；显式补齐 COUI LocalContentColor，
-                    // 避免深色模式下 COUI 组件回退到默认黑色内容色。
-                    COUITheme(colors = couiNative) {
-                        CompositionLocalProvider(
-                            LocalCouiContentColor provides couiNative.labelPrimary,
-                            LocalCOUIMaterialEffectEnabled provides
-                                (couiMaterialSupported && appearance.blurEnabled),
-                            LocalCouiSquircleEnabled provides !systemOverlay,
-                        ) {
-                            if (systemOverlay) {
-                                scopedContent()
-                            } else {
-                                CouiScaffold(
-                                    modifier = Modifier.fillMaxSize(),
-                                    containerColor = Color.Transparent,
-                                    contentWindowInsets = WindowInsets(0),
-                                ) {
-                                    if (provideGlassHost) {
-                                        // 主窗口根级记录页面背景，使 AgentAppRoot 层弹出的弹窗同样拥有 COUI 17 材质模糊；
-                                        // 各二级页自身的 CouiBackdropContent 会覆盖为当前页局部背景。
-                                        val rootBackdrop = rememberCouiPageBackdrop(couiNative.backgroundWithCard)
-                                        CouiBackdropContent(rootBackdrop) { scopedContent() }
-                                    } else {
-                                        scopedContent()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else if (provideGlassHost) {
-                    val surfaceColor = themedMiuixColors.surface
+                if (provideGlassHost) {
+                    val surfaceColor = themedColors.surface
                     val delegateBackdrop = rememberGlassBackdrop(surfaceColor)
-                    val sceneBackdrop = remember(delegateBackdrop, surfaceColor) {
+                    val sceneBackdrop = remember(delegateBackdrop) {
                         delegateBackdrop?.let { DemandSceneBackdrop(it, fallbackColor = surfaceColor) }
                     }
-                    val topLayer = remember { EtaTopLayerState() }
+                    val topLayer = remember { TopLayerState() }
                     var hasActiveMiuixPopup by remember { mutableStateOf(false) }
                     var hasActiveTopLayerOverlay by remember { mutableStateOf(false) }
                     val hasActiveOverlay = hasActiveMiuixPopup || hasActiveTopLayerOverlay
                     val captureActive = hasActiveOverlay || sceneBackdrop?.isActive == true
                     if (sceneBackdrop != null) {
                         SideEffect {
+                            sceneBackdrop.fallbackColor = surfaceColor
                             sceneBackdrop.setDelegateAttached(captureActive)
                         }
                         LaunchedEffect(sceneBackdrop.isActive, hasActiveOverlay) {
@@ -226,7 +138,7 @@ fun AgentAppTheme(
                     ) {
                         CompositionLocalProvider(
                             LocalGlassSceneBackdrop provides sceneBackdrop,
-                            LocalEtaTopLayer provides topLayer,
+                            LocalTopLayer provides topLayer,
                         ) {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 Box(
@@ -236,9 +148,9 @@ fun AgentAppTheme(
                                             if (captureActive) delegateBackdrop else null,
                                         ),
                                 ) {
-                                    scopedContent()
+                                    content()
                                 }
-                                EtaTopLayerHost(
+                                TopLayerHost(
                                     state = topLayer,
                                     onActiveOverlayChanged = { hasActiveTopLayerOverlay = it },
                                 )
@@ -246,11 +158,82 @@ fun AgentAppTheme(
                         }
                     }
                 } else {
-                    scopedContent()
+                    content()
                 }
             }
         }
     }
+}
+
+@Composable
+internal fun rememberAppearanceThemeColors(
+    appearance: AppearanceSettings,
+    isDark: Boolean,
+): Colors {
+    val rawColors = rememberAppearanceThemeController(
+        appearance = appearance,
+        isDark = isDark,
+        preserveSystemMode = false,
+    ).currentColors()
+    return remember(rawColors, appearance.monetEnabled, appearance.pureBlackEnabled, isDark) {
+        applyPureBlackBackground(rawColors, appearance, isDark)
+    }
+}
+
+@Composable
+private fun rememberAppearanceThemeController(
+    appearance: AppearanceSettings,
+    isDark: Boolean,
+    preserveSystemMode: Boolean,
+): ThemeController {
+    val colorSchemeMode = when {
+        !preserveSystemMode && appearance.monetEnabled && isDark -> ColorSchemeMode.MonetDark
+        !preserveSystemMode && appearance.monetEnabled -> ColorSchemeMode.MonetLight
+        !preserveSystemMode && isDark -> ColorSchemeMode.Dark
+        !preserveSystemMode -> ColorSchemeMode.Light
+        !appearance.monetEnabled && appearance.themeMode == AppearanceThemeMode.LIGHT -> ColorSchemeMode.Light
+        !appearance.monetEnabled && appearance.themeMode == AppearanceThemeMode.DARK -> ColorSchemeMode.Dark
+        !appearance.monetEnabled -> ColorSchemeMode.System
+        appearance.themeMode == AppearanceThemeMode.LIGHT -> ColorSchemeMode.MonetLight
+        appearance.themeMode == AppearanceThemeMode.DARK -> ColorSchemeMode.MonetDark
+        else -> ColorSchemeMode.MonetSystem
+    }
+    val systemSeedColor = if (
+        appearance.monetEnabled &&
+        appearance.accentColor == AppearanceAccentColor.SYSTEM &&
+        appearance.paletteStyle != AppearancePaletteStyle.TONAL_SPOT
+    ) {
+        platformDynamicColors(isDark).primary
+    } else {
+        null
+    }
+    val keyColor = when {
+        !appearance.monetEnabled -> null
+        appearance.accentColor == AppearanceAccentColor.SYSTEM -> systemSeedColor
+        else -> appearance.accentColor.seedColor()
+    }
+    return remember(colorSchemeMode, keyColor, appearance.paletteStyle, isDark) {
+        ThemeController(
+            colorSchemeMode = colorSchemeMode,
+            keyColor = keyColor,
+            colorSpec = ThemeColorSpec.Spec2025,
+            paletteStyle = appearance.paletteStyle.toMiuixPaletteStyle(),
+            isDark = isDark,
+        )
+    }
+}
+
+private fun applyPureBlackBackground(
+    colors: Colors,
+    appearance: AppearanceSettings,
+    isDark: Boolean,
+): Colors = if (appearance.monetEnabled && appearance.pureBlackEnabled && isDark) {
+    colors.copy(
+        background = Color.Black,
+        surface = Color.Black,
+    )
+} else {
+    colors
 }
 
 private fun AppearancePaletteStyle.toMiuixPaletteStyle(): ThemePaletteStyle = when (this) {

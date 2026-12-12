@@ -1,20 +1,16 @@
 package io.github.pkczc.eta.ui.screens.permissions
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.pkczc.eta.R
-import io.github.pkczc.eta.data.model.AppearanceUiStyle
-import io.github.pkczc.eta.ui.app.LocalUiStyle
-import io.github.pkczc.eta.ui.components.MiuixScaffoldPage
+import io.github.pkczc.eta.ui.components.ScaffoldPage
 import io.github.pkczc.eta.ui.components.color
-import io.github.pkczc.eta.ui.components.coui.CouiPageBottomSpacer
-import io.github.pkczc.eta.ui.components.coui.CouiPreference
-import io.github.pkczc.eta.ui.components.coui.CouiPreferenceGroup
-import io.github.pkczc.eta.ui.components.coui.CouiScaffoldPage
 import io.github.pkczc.eta.ui.components.label
+import io.github.pkczc.eta.ui.model.PermissionGroupUi
 import io.github.pkczc.eta.ui.model.PermissionHealthAction
 import io.github.pkczc.eta.ui.model.PermissionHealthItemUi
 import io.github.pkczc.eta.ui.model.PermissionHealthUiState
@@ -30,40 +26,22 @@ fun PermissionHealthScreen(
     onAction: (PermissionHealthAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    when (LocalUiStyle.current) {
-        AppearanceUiStyle.COUI -> {
-            CouiScaffoldPage(
-                title = stringResource(R.string.ui_permission_health_3048bb),
-                onBack = { onAction(PermissionHealthAction.NavigateBack) },
-                modifier = modifier,
-            ) {
-                CouiPreferenceGroup(title = stringResource(R.string.ui_permissions_and_status_35f368)) {
-                    state.items.forEach { item ->
-                        item(key = item.id) {
-                            PermissionItemRow(
-                                item = item,
-                                onActionClick = { onAction(PermissionHealthAction.OpenItemAction(item.id)) },
-                            )
-                        }
-                    }
-                }
-                CouiPageBottomSpacer()
-            }
-        }
-        AppearanceUiStyle.MIUIX -> {
-            MiuixScaffoldPage(
-                title = stringResource(R.string.ui_permission_health_3048bb),
-                onBack = { onAction(PermissionHealthAction.NavigateBack) },
-                modifier = modifier,
-            ) {
-                item(key = "card") {
-                    SmallTitle(stringResource(R.string.ui_permissions_and_status_35f368))
+    ScaffoldPage(
+        title = stringResource(R.string.ui_permission_health_3048bb),
+        onBack = { onAction(PermissionHealthAction.NavigateBack) },
+        modifier = modifier,
+    ) {
+        PermissionGroupUi.entries.forEach { group ->
+            val groupItems = state.items.filter { it.group == group }
+            if (groupItems.isNotEmpty()) {
+                item(key = "group_${group.name}") {
+                    SmallTitle(stringResource(group.titleRes()))
                     Card(
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
                             .padding(bottom = 12.dp),
                     ) {
-                        state.items.forEach { item ->
+                        groupItems.forEach { item ->
                             PermissionItemRow(
                                 item = item,
                                 onActionClick = { onAction(PermissionHealthAction.OpenItemAction(item.id)) },
@@ -81,29 +59,23 @@ private fun PermissionItemRow(
     item: PermissionHealthItemUi,
     onActionClick: () -> Unit,
 ) {
-    when (LocalUiStyle.current) {
-        AppearanceUiStyle.COUI -> {
-            CouiPreference(
-                title = item.title,
-                summary = item.summary.takeIf { it.isNotBlank() },
-                value = item.status.label(),
-                valueColor = item.status.color(),
-                onClick = onActionClick,
+    ArrowPreference(
+        title = item.title,
+        summary = item.summary.takeIf { it.isNotBlank() },
+        endActions = {
+            Text(
+                text = item.status.label(),
+                fontSize = MiuixTheme.textStyles.body2.fontSize,
+                color = item.status.color(),
             )
-        }
-        AppearanceUiStyle.MIUIX -> {
-            ArrowPreference(
-                title = item.title,
-                summary = item.summary.takeIf { it.isNotBlank() },
-                endActions = {
-                    Text(
-                        text = item.status.label(),
-                        fontSize = MiuixTheme.textStyles.body2.fontSize,
-                        color = item.status.color(),
-                    )
-                },
-                onClick = onActionClick,
-            )
-        }
-    }
+        },
+        onClick = onActionClick,
+    )
+}
+
+@StringRes
+private fun PermissionGroupUi.titleRes(): Int = when (this) {
+    PermissionGroupUi.Core -> R.string.permissions_group_core
+    PermissionGroupUi.Data -> R.string.permissions_group_data
+    PermissionGroupUi.Advanced -> R.string.permissions_group_advanced
 }

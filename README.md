@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README_EN.md)
 
-> ???? [Mangi-11/Eta](https://github.com/Mangi-11/Eta) ? [pkczc ????](https://github.com/pkczc/Eta)????? Mangi-11???? pkczc ???????????????????????????????????????? TTS ?????????????????????????
+> 这是 [pkczc](https://github.com/pkczc/Eta) 在 [Mangi-11/Eta](https://github.com/Mangi-11/Eta) 基础上维护的二改分支，保留了小布与小爱接管。开启「由 ETA 独占接管小布」后，小布负责唤醒和识别，Eta 负责执行、回答和系统 TTS 播报。关闭后，新提问交回小布。
 
 [![GitHub Stars](https://img.shields.io/github/stars/pkczc/Eta?logo=github&label=Stars&color=1677FF)](https://github.com/pkczc/Eta/stargazers)
 [![GitHub Releases 累计下载量](https://img.shields.io/github/downloads/pkczc/Eta/total?logo=github&label=Downloads&color=1677FF)](https://github.com/pkczc/Eta/releases)
@@ -63,7 +63,7 @@ Eta 对标手机厂商预装的一方系统助手，围绕 Android 系统服务�
 
 ### 自主编排与移动工具箱
 
-- **并发 Subagent**：在独立上下文中同时运行多个子任务（内置 `explore`、`coder`、`plan` 及自定义模板），可单独配置轻量副模型并在聊天中实时查看步骤。
+- **并发 Subagent**：在隔离上下文中并行派发多个子任务，支持只读沙箱、继承父对话缓存前缀的 `fork` 派生与跨轮次续接，可指定轻量快速模型并行检索与编码执行，并在聊天中实时检视或单独停止。
 - **定时任务**：支持单次、周期与 Cron 后台自动运行，支持仅在有变化时提醒或静默归档，对话中即可让 Eta 创建与管理。
 - **移动端终端、Linux 与 Vibe Coding**：具备与桌面端 Coding Agent 同样完整的读写文件、代码编辑、搜索与命令执行能力，搭配 Alpine / Debian 完整 Linux 环境（免 Root PRoot / Root chroot），可在手机上自由写代码、做项目；同时提供为移动触控设备独立重新设计实现的 PTY 控制台，可直接运行 Claude Code、Codex 等 TUI，并支持后台常驻任务与文件管理。
 - **网页浏览与 AI 生图**：提供网页搜索与可随时接管的内置浏览器；原生接入 Gemini、OpenAI、xAI、豆包、通义千问、硅基流动六大渠道文生图与图生图，聊天内直接出图并归档画廊。
@@ -73,7 +73,7 @@ Eta 对标手机厂商预装的一方系统助手，围绕 Android 系统服务�
 - **模型生态**：支持 OpenAI（Chat Completions / Responses）、Anthropic、Gemini（含 Google Cloud Vertex AI）协议；内置 12 家主流服务商，支持自定义服务、`models.dev` 目录导入及 **Codex（ChatGPT）/ Grok 订阅登录**。
 - **情感陪伴与酒馆生态**：支持创建角色并兼容酒馆（SillyTavern）生态，支持 PNG / JSON 角色卡导入导出、用户人设、内嵌世界书、独立剧情记忆与回复原位编辑重生成；角色会话同样可结合手机个人上下文并调用工具，兼顾情感陪伴与实际办事。
 - **记忆与扩展**：支持 `MEMORY.md` 长期记忆、GitHub / ZIP 安装 Skills 与 Streamable HTTP MCP 远程工具。
-- **日常体验**：支持运行中排队与实时插话（Steer）、对话分支、原生 LaTeX 数学公式渲染、**Miuix / COUI** 双原生界面风格与简/繁/英三语界面。
+- **日常体验**：支持运行中排队与实时插话（Steer）、对话分支、原生 LaTeX 数学公式渲染、基于 **Miuix** 的原生质感界面与简/繁/英三语界面。
 
 ## Eta 的定位
 
@@ -97,7 +97,7 @@ Eta 对标手机厂商预装的一方系统助手，围绕 Android 系统服务�
 ## 快速开始
 
 1. 从 [Releases](https://github.com/pkczc/Eta/releases) 下载安装 APK，在「模型提供商」配置 API Key（或登录 Codex / Grok 订阅）并添加模型。
-2. 打开「权限健康」页面按需授予系统与工具权限，并在系统中为 Eta 开启自启动与后台锁定。
+2. 打开「权限管理」页面按需授予系统与工具权限，并在系统中为 Eta 开启自启动与后台锁定。
 3. （可选）进入「Linux 工具环境」安装发行版与常用工具。
 4. （可选，Root / LSPosed 设备）授予 Eta Root 权限，并在 LSPosed 管理器中激活 Eta 模块、勾选对应作用域后重启手机。
 
@@ -116,7 +116,7 @@ Eta 对标手机厂商预装的一方系统助手，围绕 Android 系统服务�
 
 ## 关于 PR 与贡献
 
-本项目已关闭外部 PR，只接受协作者提交。
+以下说明适用于上游 [Mangi-11/Eta](https://github.com/Mangi-11/Eta)。本分支的二改问题请在 [pkczc/Eta](https://github.com/pkczc/Eta/issues) 反馈。
 
 AI 时代下，处理外部 PR 变得比以往更加困难：大量由 AI 生成的 PR 中，模型能力与提交者水平参差不齐，容易混入不少 AI slop。加上处理流程繁琐，不仅要来回沟通、对齐项目架构，还要自己 Review 代码、跑测试验证——实在太累了，成本远高于拿到 Issue 后直接在内部用 AI 实现，还不如自己写。
 
@@ -138,7 +138,7 @@ AI 时代下，处理外部 PR 变得比以往更加困难：大量由 AI 生成
 - [Pi Coding Agent](https://github.com/earendil-works/pi)：Eta Agent Runtime 的核心参考，包括 Agent Loop、Tool Calling、steering 与 transcript 状态管理。
 - [OmniBot](https://github.com/omnimind-ai/OmniBot)：Android AI Agent 方向的参考项目。
 - [libxposed API](https://github.com/libxposed/api)：现代 Xposed API。
-- [Miuix](https://github.com/compose-miuix-ui/miuix) 与 [COUI](https://github.com/suqi8/coui)：UI 组件库。
+- [Miuix](https://github.com/compose-miuix-ui/miuix)：UI 组件库。
 
 ## 许可证
 

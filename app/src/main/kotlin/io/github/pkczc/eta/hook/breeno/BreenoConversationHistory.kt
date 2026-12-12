@@ -1,6 +1,6 @@
 package io.github.pkczc.eta.hook.breeno
 
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
 
 internal object BreenoConversationHistory {
     private const val MAX_MESSAGES = 24

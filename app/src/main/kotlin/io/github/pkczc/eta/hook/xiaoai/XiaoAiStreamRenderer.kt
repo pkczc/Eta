@@ -3,9 +3,9 @@ package io.github.pkczc.eta.hook.xiaoai
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import io.github.pkczc.eta.agent.runtime.AgentEvent
+import io.github.pkczc.eta.agent.runtime.ipc.AgentEvent
 import io.github.pkczc.eta.R
-import io.github.pkczc.eta.core.HookSupport
+import io.github.pkczc.eta.hook.support.HookSupport
 import io.github.pkczc.eta.core.ModuleLogger
 import io.github.pkczc.eta.core.safeLogType
 import io.github.pkczc.eta.hook.EtaInjectedStrings

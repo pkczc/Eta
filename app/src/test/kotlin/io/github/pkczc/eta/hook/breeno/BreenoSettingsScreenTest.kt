@@ -6,9 +6,6 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -16,11 +13,11 @@ import androidx.compose.ui.semantics.getOrNull
 import io.github.pkczc.eta.EtaApp
 import io.github.pkczc.eta.R
 import io.github.pkczc.eta.data.model.AppearanceSettings
-import io.github.pkczc.eta.data.model.AppearanceUiStyle
-import io.github.pkczc.eta.ui.SettingsScreen
+import io.github.pkczc.eta.ui.screens.settings.SettingsScreen
 import io.github.pkczc.eta.ui.app.AgentAppTheme
-import io.github.pkczc.eta.ui.app.EnhancementSettingsHistory
+import io.github.pkczc.eta.ui.state.EnhancementSettingsHistory
 import java.time.Duration
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,7 +32,12 @@ import org.robolectric.annotation.LooperMode
 @LooperMode(LooperMode.Mode.PAUSED)
 class BreenoSettingsScreenTest {
     @Test
-    fun exclusiveTakeoverIsVisibleInBothSettingsStyles() {
+    fun exclusiveTakeoverIsVisibleAfterFrameworkConnection() = checkSettings(hasConnected = true)
+
+    @Test
+    fun exclusiveTakeoverIsHiddenBeforeFrameworkConnection() = checkSettings(hasConnected = false)
+
+    private fun checkSettings(hasConnected: Boolean) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
         val activity = controller.get()
         val looper = shadowOf(Looper.getMainLooper())
@@ -44,36 +46,30 @@ class BreenoSettingsScreenTest {
         val setLocaleConfig = applicationInfo.javaClass.getMethod("setLocaleConfigRes", Int::class.javaPrimitiveType!!)
         val previousLocaleConfig = applicationInfo.javaClass.getMethod("getLocaleConfigRes").invoke(applicationInfo)
         setLocaleConfig.invoke(applicationInfo, R.xml.locales_config)
-        EnhancementSettingsHistory(activity).captureConnected(
-            activity.getSharedPreferences("breeno_settings_test_hook_preferences", Context.MODE_PRIVATE),
-        )
-        var uiStyle by mutableStateOf(AppearanceUiStyle.COUI)
-
         try {
+            if (hasConnected) {
+                EnhancementSettingsHistory(activity).captureConnected(
+                    activity.getSharedPreferences("breeno_settings_test_hook_preferences", Context.MODE_PRIVATE),
+                )
+            }
             activity.setContent {
-                AgentAppTheme(
-                    appearance = AppearanceSettings(uiStyle = uiStyle),
-                ) {
+                AgentAppTheme(appearance = AppearanceSettings()) {
                     SettingsScreen(context = activity, onNavigate = {}, onBack = {})
                 }
             }
-            for (style in AppearanceUiStyle.entries) {
-                uiStyle = style
-                looper.idle()
-                measureAndLayout(activity)
-                looper.idleFor(Duration.ofMillis(32))
-                measureAndLayout(activity)
-                looper.idle()
-                val title = activity.getString(R.string.ui_breeno_exclusive_takeover_title)
-                assertTrue(
-                    "Expected the exclusive Breeno takeover switch to be visible in $style",
-                    semanticsNodes(activity.window.decorView).any { node ->
-                        node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == title } == true &&
-                            node.boundsInRoot.height > 0f && node.boundsInRoot.top >= 0f &&
-                            node.boundsInRoot.bottom <= activity.window.decorView.height
-                    },
-                )
+            looper.idle()
+            measureAndLayout(activity)
+            looper.idleFor(Duration.ofMillis(32))
+            measureAndLayout(activity)
+            looper.idle()
+            val nodes = semanticsNodes(activity.window.decorView)
+            fun visible(title: String) = nodes.any { node ->
+                node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == title } == true &&
+                    node.boundsInRoot.height > 0f && node.boundsInRoot.top >= 0f &&
+                    node.boundsInRoot.bottom <= activity.window.decorView.height
             }
+            assertTrue(visible(activity.getString(R.string.ui_model_provider_e8c7f5)))
+            assertEquals(hasConnected, visible(activity.getString(R.string.ui_breeno_exclusive_takeover_title)))
         } finally {
             setLocaleConfig.invoke(applicationInfo, previousLocaleConfig)
             activity.getSharedPreferences("eta_enhancement_ui_history", Context.MODE_PRIVATE)

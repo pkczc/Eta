@@ -3,7 +3,8 @@ package io.github.pkczc.eta.agent.runtime
 import android.app.Application
 import android.os.Message
 import android.os.Process
-import io.github.pkczc.eta.agent.model.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelClient
+import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
