@@ -40,14 +40,27 @@ class AgentRuntimeClientDetachTest {
 
     @Test
     fun interruptingRunWaitDetachesWithoutCancellingRuntimeRun() {
+        checkInterruptedRun(cancelOnInterrupt = false)
+    }
+
+    @Test
+    fun replacingAssistantTurnCancelsOnlyTheInterruptedRun() {
+        checkInterruptedRun(cancelOnInterrupt = true)
+    }
+
+    private fun checkInterruptedRun(cancelOnInterrupt: Boolean) {
         val serviceThread = HandlerThread("fake-runtime-run").apply { start() }
         try {
             val receivedWhats = CopyOnWriteArrayList<Int>()
+            val cancelledRunId = AtomicReference<String?>()
             val startedLatch = CountDownLatch(1)
             val replyToRef = AtomicReference<Messenger?>()
             val serviceMessenger = Messenger(object : Handler(serviceThread.looper) {
                 override fun handleMessage(msg: Message) {
                     receivedWhats += msg.what
+                    if (msg.what == AgentRuntimeWire.MSG_CANCEL) {
+                        cancelledRunId.set(AgentRuntimeWire.runIdFromBundle(msg.data))
+                    }
                     if (msg.what == AgentRuntimeWire.MSG_START_RUN) {
                         replyToRef.set(msg.replyTo)
                         startedLatch.countDown()
@@ -67,7 +80,7 @@ class AgentRuntimeClientDetachTest {
             val interruptedFlagAfterReturn = AtomicBoolean(false)
             val worker = Thread {
                 outcomeRef.set(
-                    client.run(sampleRequest("run-detach-1")) { event ->
+                    client.run(sampleRequest("run-detach-1"), cancelOnInterrupt = cancelOnInterrupt) { event ->
                         observedEvents += event
                     },
                 )
@@ -82,11 +95,16 @@ class AgentRuntimeClientDetachTest {
             assertTrue(interruptedFlagAfterReturn.get())
             assertEquals(AgentRuntimeClient.RunOutcome.Detached, outcomeRef.get())
 
-            // 等待服务端 Looper 排空，确保没有补发 MSG_CANCEL。
+            // 等待服务端 Looper 排空，检查取消消息的次数和目标。
             val drainLatch = CountDownLatch(1)
             Handler(serviceThread.looper).post { drainLatch.countDown() }
             assertTrue(drainLatch.await(3, TimeUnit.SECONDS))
-            assertEquals(listOf(AgentRuntimeWire.MSG_START_RUN), receivedWhats.toList())
+            val expected = buildList {
+                add(AgentRuntimeWire.MSG_START_RUN)
+                if (cancelOnInterrupt) add(AgentRuntimeWire.MSG_CANCEL)
+            }
+            assertEquals(expected, receivedWhats.toList())
+            assertEquals(if (cancelOnInterrupt) "run-detach-1" else null, cancelledRunId.get())
 
             // 脱离后晚到的事件不得再投递给已脱离的观察者回调。
             replyToRef.get()!!.send(

@@ -551,10 +551,10 @@ internal object XiaoAiHooks {
     ) {
         if (!run.awaitActivation() || activeRun.get() !== run) return
         val client = AgentRuntimeClient(context, logger)
-        run.client.set(client)
         var resultRunId: String? = null
         try {
-            val result = client.run(
+            val outcome = client.run(
+                cancelOnInterrupt = true,
                 request = AgentRuntimeWire.RunRequest(
                     runId = run.runId,
                     prompt = run.prompt,
@@ -568,6 +568,7 @@ internal object XiaoAiHooks {
                     }
                 },
             )
+            val result = (outcome as? AgentRuntimeClient.RunOutcome.Completed)?.result ?: return
             resultRunId = result.runId.ifBlank { run.runId }
             if (activeRun.get() !== run || run.cancelled.get()) return
             if (result.ok) {
@@ -721,7 +722,6 @@ internal object XiaoAiHooks {
         val renderer: XiaoAiStreamRenderer,
         val activation: CountDownLatch = CountDownLatch(1),
         val cancelled: AtomicBoolean = AtomicBoolean(false),
-        val client: AtomicReference<AgentRuntimeClient?> = AtomicReference(),
         val future: AtomicReference<Future<*>?> = AtomicReference(),
     ) {
         fun activate() {
@@ -734,7 +734,6 @@ internal object XiaoAiHooks {
         fun cancel(logger: ModuleLogger, classLoader: ClassLoader) {
             if (!cancelled.compareAndSet(false, true)) return
             activation.countDown()
-            client.get()?.cancelRun(runId)
             future.get()?.cancel(true)
             renderer.cancel(classLoader)
             logger.debug { "超级小爱请求已取消" }

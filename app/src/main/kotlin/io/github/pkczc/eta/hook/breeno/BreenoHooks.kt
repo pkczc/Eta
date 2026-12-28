@@ -632,7 +632,8 @@ internal object BreenoHooks {
                             error(localizedImageFailure(context, resolution))
                         }
                     }
-                    val result = AgentRuntimeClient(context, logger).run(
+                    val outcome = AgentRuntimeClient(context, logger).run(
+                        cancelOnInterrupt = true,
                         request = AgentRuntimeWire.RunRequest(
                             runId = request.runId,
                             prompt = prompt,
@@ -644,6 +645,15 @@ internal object BreenoHooks {
                     ) { event ->
                         if (activeAgentRun.get() === runState) {
                             streamRenderer.onEvent(event)
+                        }
+                    }
+                    val result = when (outcome) {
+                        is AgentRuntimeClient.RunOutcome.Completed -> outcome.result
+                        AgentRuntimeClient.RunOutcome.Detached -> {
+                            turn.finish(SystemClock.elapsedRealtime())
+                            activeAgentRun.compareAndSet(runState, null)
+                            Handler(Looper.getMainLooper()).post { streamRenderer.cancel() }
+                            return@Runnable
                         }
                     }
                     ackRunId = result.runId.ifBlank { null }

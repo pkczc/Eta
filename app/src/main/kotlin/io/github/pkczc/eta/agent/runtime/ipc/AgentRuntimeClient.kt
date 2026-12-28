@@ -65,6 +65,7 @@ internal class AgentRuntimeClient(
 
     fun run(
         request: AgentRuntimeWire.RunRequest,
+        cancelOnInterrupt: Boolean = false,
         onEvent: (AgentEvent) -> Unit
     ): RunOutcome {
         val resultLatch = CountDownLatch(1)
@@ -128,8 +129,13 @@ internal class AgentRuntimeClient(
             )
         } catch (interrupted: InterruptedException) {
             Thread.currentThread().interrupt()
-            // 等待线程被中断仅表示前端观察者脱离（例如 Activity 因返回被系统销毁），
-            // 不代表取消后台任务；显式停止统一通过 cancelRun(runId)。
+            // 普通观察者脱离时保留后台任务。宿主助手用 Future.cancel(true) 显式替换旧轮次，
+            // 此时在原工作线程复用本次连接，避免从宿主主线程同步绑定服务。
+            if (cancelOnInterrupt) {
+                runCatching { sendCancel(serviceMessenger, request.runId) }.onFailure {
+                    logger.warn("Agent runtime cancellation failed: type=${it.safeLogType()}")
+                }
+            }
             return RunOutcome.Detached
         } catch (throwable: Throwable) {
             logger.warn("Agent runtime start request failed: type=${throwable.safeLogType()}")
@@ -160,11 +166,13 @@ internal class AgentRuntimeClient(
 
     fun cancelRun(runId: String) {
         if (runId.isBlank()) return
-        withRuntimeMessenger(Unit) { serviceMessenger ->
-            val msg = Message.obtain(null, AgentRuntimeWire.MSG_CANCEL)
-            msg.data = AgentRuntimeWire.ackBundle(runId)
-            serviceMessenger.send(msg)
-        }
+        withRuntimeMessenger(Unit) { sendCancel(it, runId) }
+    }
+
+    private fun sendCancel(serviceMessenger: Messenger, runId: String) {
+        val msg = Message.obtain(null, AgentRuntimeWire.MSG_CANCEL)
+        msg.data = AgentRuntimeWire.ackBundle(runId)
+        serviceMessenger.send(msg)
     }
 
     fun cancelSubagent(runId: String, toolCallId: String, subagentId: String) {
