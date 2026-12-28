@@ -100,6 +100,9 @@ sealed interface AppRoute : NavKey {
     data object LinuxEnvironment : AppRoute
 
     @Serializable
+    data object LocalMagpie : AppRoute
+
+    @Serializable
     data object SharedFolders : AppRoute
 
     @Serializable
@@ -134,6 +137,9 @@ sealed interface AppRoute : NavKey {
 
     @Serializable
     data class ModelProviderNew(val providerType: NewProviderType = NewProviderType.Custom) : AppRoute
+
+    @Serializable
+    data class ModelEditor(val providerId: String, val modelId: String? = null) : AppRoute
 }
 
 @Serializable

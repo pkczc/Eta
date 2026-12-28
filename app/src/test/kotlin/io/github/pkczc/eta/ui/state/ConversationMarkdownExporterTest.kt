@@ -3,7 +3,11 @@ package io.github.pkczc.eta.ui.state
 import io.github.pkczc.eta.agent.model.AgentFileReference
 import io.github.pkczc.eta.agent.model.AgentFileReferenceKind
 import io.github.pkczc.eta.agent.model.AgentFileReferencePromptCodec
+import io.github.pkczc.eta.agent.terminal.files.DiffLine
+import io.github.pkczc.eta.agent.terminal.files.DiffLineKind
+import io.github.pkczc.eta.agent.terminal.files.FileActivityPayload
 import io.github.pkczc.eta.ui.model.AgentMessageUi
+import io.github.pkczc.eta.ui.model.ModelRetryInfoUi
 import io.github.pkczc.eta.ui.model.RunTraceMessageUi
 import io.github.pkczc.eta.ui.model.SuggestionChipsMessageUi
 import io.github.pkczc.eta.ui.model.SystemNoticeCode
@@ -224,5 +228,55 @@ class ConversationMarkdownExporterTest {
         val match = Regex("^Eta-(.+)-\\d{8}-\\d{4}\\.md$").matchEntire(name)
         assertTrue(match != null)
         assertEquals(40, match!!.groupValues[1].length)
+    }
+
+    @Test
+    fun exportFormatsFileActivityPayloadAsReadableDiffInsteadOfRawJson() {
+        val payload = FileActivityPayload(
+            tool = "edit_file",
+            path = "/workspace/Demo.kt",
+            addedLines = 1,
+            removedLines = 1,
+            diffLines = listOf(
+                DiffLine(DiffLineKind.REMOVE, 3, null, "val x = 1"),
+                DiffLine(DiffLineKind.ADD, null, 3, "val x = 2"),
+            ),
+        )
+        val message = ToolActivityMessageUi(
+            id = "file-1",
+            toolName = "edit_file",
+            status = ToolActivityStatusUi.Success,
+            argumentsSummary = "精确编辑文件",
+            command = payload.encodeForWire(),
+            resultSummary = "已替换 1 处",
+        )
+
+        val exported = ConversationMarkdownExporter.export("t", listOf(message), labels)
+
+        assertTrue(exported.contains("`/workspace/Demo.kt`"))
+        assertTrue(exported.contains("+1 -1"))
+        assertTrue(exported.contains("```diff"))
+        assertTrue(exported.contains("+ val x = 2"))
+        assertFalse(exported.contains(FileActivityPayload.SCHEMA_V1))
+    }
+
+    @Test
+    fun exportOmitsRecoveredModelRetryNotice() {
+        val messages = listOf(
+            UserMessageUi(id = "u1", content = "你好"),
+            SystemNoticeMessageUi(
+                id = "retry-1",
+                code = SystemNoticeCode.ModelRetry,
+                detail = "模型请求暂时中断",
+                retryInfo = ModelRetryInfoUi(attempt = 2, maxAttempts = 8, delayMs = 4_000, recovered = true),
+            ),
+            AgentMessageUi(id = "a1", content = "最终回答"),
+        )
+
+        val exported = ConversationMarkdownExporter.export("t", messages, labels)
+
+        assertFalse(exported.contains("Retrying"))
+        assertFalse(exported.contains("模型请求暂时中断"))
+        assertTrue(exported.contains("最终回答"))
     }
 }

@@ -16,10 +16,12 @@ import android.os.SystemClock
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.view.KeyEvent
+import io.github.pkczc.eta.agent.context.FallbackDmpQueryTransport
 import io.github.pkczc.eta.agent.context.IndexedPersonalSearch
 import io.github.pkczc.eta.agent.context.PersonalContextQueryService
 import io.github.pkczc.eta.agent.context.PersonalSearchTools
 import io.github.pkczc.eta.agent.context.RootDmpQueryTransport
+import io.github.pkczc.eta.agent.context.RootSqliteDmpQueryTransport
 import io.github.pkczc.eta.agent.device.AgentNotificationHistoryService
 import io.github.pkczc.eta.agent.device.BoundedRootCommandExecutor
 import io.github.pkczc.eta.agent.device.DeviceToolContract
@@ -54,8 +56,12 @@ internal class AgentStructuredDeviceTools(
     private val colorOsMemoryTools = AgentColorOsMemoryTools(context, root)
     private val personalContextTools = AgentPersonalContextTools(context)
     private val indexedPersonalContext by lazy {
+        val userId = DeviceToolContract.appUserId(context)
         PersonalContextQueryService(
-            RootDmpQueryTransport(root, DeviceToolContract.appUserId(context))
+            FallbackDmpQueryTransport(
+                primary = RootDmpQueryTransport(root, userId),
+                fallback = RootSqliteDmpQueryTransport(context, root, userId),
+            )
         )
     }
     private val personalSearch by lazy { IndexedPersonalSearch(indexedPersonalContext) }
@@ -74,8 +80,29 @@ internal class AgentStructuredDeviceTools(
     fun execute(name: String, args: JSONObject): AgentModelClient.ToolResult? {
         val canonical = PersonalSearchTools.canonical(name)
         return try {
-            personalSearch.execute(canonical, args)?.let {
-                return sensitive(it.toString())
+            if (colorOs()) {
+                personalSearch.execute(canonical, args)?.let {
+                    return text(it.toString())
+                }
+            } else {
+                if (canonical in PersonalSearchTools.names) {
+                    return text(
+                        PhoneOperation.failure("DEVICE_UNSUPPORTED", "当前设备不支持此 ColorOS 个人上下文索引")
+                            .toString()
+                    )
+                }
+                if (
+                    canonical in setOf("search_media", "search_files") &&
+                        args.optString("match", "name") == "content"
+                ) {
+                    return text(
+                        PhoneOperation.failure(
+                                "DEVICE_UNSUPPORTED",
+                                "当前设备不支持按内容索引检索，请改用 match=\"name\" 按文件名检索",
+                            )
+                            .toString()
+                    )
+                }
             }
             phoneApps.execute(canonical, args)?.let { native ->
                 if (
@@ -86,7 +113,7 @@ internal class AgentStructuredDeviceTools(
                         !PhoneOperation.boolean(args, "current_only", false)
                 ) {
                     personalSearch.execute(canonical, args, fallback = true)?.let { indexed ->
-                        return sensitive(
+                        return text(
                             indexed
                                 .put("fallback_reason", native.optString("code"))
                                 .put("notice", "原始便签来源暂不可读，返回历史索引，不能据此确认最新状态")
@@ -94,16 +121,16 @@ internal class AgentStructuredDeviceTools(
                         )
                     }
                 }
-                return sensitive(native.toString())
+                return text(native.toString())
             }
             personalContextTools.execute(canonical, args)
                 ?: privateDatabaseTools.execute(canonical, args)
                 ?: chatImages.execute(canonical, args)
                 ?: when (canonical) {
                     "get_flashlight" ->
-                        sensitive(FlashlightController.get(context).state().toString())
+                        text(FlashlightController.get(context).state().toString())
                     "set_flashlight" ->
-                        sensitive(
+                        text(
                             FlashlightController.get(context)
                                 .set(
                                     PhoneOperation.boolean(args, "enabled"),
@@ -111,15 +138,15 @@ internal class AgentStructuredDeviceTools(
                                 )
                                 .toString()
                         )
-                    "get_display_state" -> sensitive(displaySound.display().toString())
-                    "set_brightness" -> sensitive(displaySound.brightness(args).toString())
-                    "set_screen_timeout" -> sensitive(displaySound.timeout(args).toString())
-                    "get_sound_state" -> sensitive(displaySound.sound().toString())
-                    "set_do_not_disturb" -> sensitive(displaySound.dnd(args).toString())
+                    "get_display_state" -> text(displaySound.display().toString())
+                    "set_brightness" -> text(displaySound.brightness(args).toString())
+                    "set_screen_timeout" -> text(displaySound.timeout(args).toString())
+                    "get_sound_state" -> text(displaySound.sound().toString())
+                    "set_do_not_disturb" -> text(displaySound.dnd(args).toString())
                     "get_device_state" -> {
                         val target = args.optString("target")
                         if (target in setOf("mobile_data", "night_light"))
-                            return sensitive(
+                            return text(
                                 phoneApps
                                     .execute("get_$target", JSONObject())!!
                                     .put("tool", canonical)
@@ -130,7 +157,7 @@ internal class AgentStructuredDeviceTools(
                             if (target in setOf("wifi", "bluetooth"))
                                 stateMutations.readDeviceState(target)
                             else systemStates.read(target)
-                        sensitive(
+                        text(
                             JSONObject()
                                 .put("ok", state != null)
                                 .put("target", target)
@@ -155,15 +182,15 @@ internal class AgentStructuredDeviceTools(
                     "top_storage_apps" -> text(topStorageApps(args))
                     "media_control" -> text(mediaControl(args))
                     "set_volume" -> text(stateMutations.setVolume(args))
-                    "get_setting" -> sensitive(getSetting(args))
-                    "wifi_credentials" -> sensitive(wifiCredentials(args))
-                    "recent_notifications" -> sensitive(recentNotifications(args))
-                    "read_sms_code" -> sensitive(readSmsCode(args))
-                    "get_logcat" -> sensitive(logcatQuery.execute(args).toString())
-                    "set_setting" -> sensitive(stateMutations.setSetting(args))
+                    "get_setting" -> text(getSetting(args))
+                    "wifi_credentials" -> text(wifiCredentials(args))
+                    "recent_notifications" -> text(recentNotifications(args))
+                    "read_sms_code" -> text(readSmsCode(args))
+                    "get_logcat" -> text(logcatQuery.execute(args).toString())
+                    "set_setting" -> text(stateMutations.setSetting(args))
                     "set_device_state" ->
                         if (args.optString("target") in setOf("mobile_data", "night_light"))
-                            sensitive(
+                            text(
                                 phoneApps
                                     .execute(
                                         "set_${args.optString("target")}",
@@ -177,7 +204,7 @@ internal class AgentStructuredDeviceTools(
                     else -> null
                 }
         } catch (failure: PhoneOperationFailure) {
-            sensitive(PhoneOperation.failure(failure.code, failure.message ?: "参数无效").toString())
+            text(PhoneOperation.failure(failure.code, failure.message ?: "参数无效").toString())
         }
     }
 
@@ -249,7 +276,6 @@ internal class AgentStructuredDeviceTools(
                     .put("system_memory", memoryResult)
                     .put("notification_history", notificationResult)
                     .toString(),
-            sensitive = true,
         )
     }
 
@@ -810,9 +836,6 @@ internal class AgentStructuredDeviceTools(
         JSONObject().put("ok", false).put("code", code).put("message", message).toString()
 
     private fun text(content: String) = AgentModelClient.ToolResult(content)
-
-    private fun sensitive(content: String) =
-        AgentModelClient.ToolResult(content = content, sensitive = true)
 
     private data class ProcessUsage(val pid: Int, val rssKb: Long, val name: String)
 

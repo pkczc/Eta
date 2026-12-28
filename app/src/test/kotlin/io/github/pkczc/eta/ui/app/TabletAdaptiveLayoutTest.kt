@@ -35,7 +35,10 @@ import io.github.pkczc.eta.R
 import io.github.pkczc.eta.agent.runtime.ipc.AgentRuntimeWire
 import io.github.pkczc.eta.data.model.AppearanceSettings
 import io.github.pkczc.eta.data.model.AppearanceThemeMode
+import io.github.pkczc.eta.ui.components.chat.resolveHomeGreetingRes
 import io.github.pkczc.eta.ui.components.pane.ConversationSidePaneScaffold
+import java.util.Calendar
+import io.github.pkczc.eta.ui.components.pane.rememberConversationPaneState
 import io.github.pkczc.eta.ui.layout.rememberIsWideScreen
 import io.github.pkczc.eta.ui.layout.rememberWindowWidthDp
 import io.github.pkczc.eta.ui.model.ConversationModeUi
@@ -150,10 +153,8 @@ class TabletAdaptiveLayoutTest {
                 AgentAppTheme(appearance = AppearanceSettings(themeMode = AppearanceThemeMode.LIGHT)) {
                     ConversationSidePaneScaffold(
                         state = paneState,
-                        visible = false,
+                        paneState = rememberConversationPaneState(initialOpen = false),
                         backHandlerEnabled = true,
-                        onOpen = {},
-                        onDismiss = {},
                         onSearchChange = {},
                         onNewConversation = {},
                         onConversationSelected = { selectedConversationId = it },
@@ -163,9 +164,6 @@ class TabletAdaptiveLayoutTest {
                         onConversationDelete = {},
                         onOpenSettings = {},
                         onOpenModelProviders = {},
-                        onOpenTools = {},
-                        onOpenSkills = {},
-                        onOpenCharacters = {},
                         onOpenPermissions = {},
                         dockedExpanded = dockedExpanded,
                         onToggleDocked = { dockedExpanded = !dockedExpanded },
@@ -255,7 +253,9 @@ class TabletAdaptiveLayoutTest {
             pumpFrames(activity, frameClock, frames = 12)
 
             val settingsRouteLabel = activity.getString(R.string.route_settings)
-            val homePromptLabel = activity.getString(R.string.ui_how_can_i_help_you_e75391)
+            val homePromptLabel = activity.getString(
+                resolveHomeGreetingRes(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)),
+            )
             assertNotNull("Tablet Home docked sidebar should expose Settings button", findNodeWithLabel(activity, settingsRouteLabel))
             assertNotNull("Tablet Home chat stage should render simultaneously", findNodeWithText(activity, homePromptLabel))
 

@@ -1,10 +1,10 @@
 package io.github.pkczc.eta.agent.model.provider
 
 import io.github.pkczc.eta.agent.model.ProviderReplayOrigin
-import io.github.pkczc.eta.data.model.Model
 import io.github.pkczc.eta.data.model.ProviderSourceTypes
 import io.github.pkczc.eta.data.model.ReasoningEffort
 import io.github.pkczc.eta.data.provider.ProviderConnectionProfile
+import io.github.pkczc.eta.data.provider.GeminiModelCapabilities
 import io.github.pkczc.eta.data.provider.ProviderSourceRegistry
 import kotlin.math.ceil
 import kotlin.math.max
@@ -34,6 +34,16 @@ internal enum class OpenAiResponsesThinkingFormat {
 
 internal enum class OpenAiChatCacheControlFormat {
     ANTHROPIC,
+}
+
+internal enum class OpenAiChatToolCallIdFormat {
+    STANDARD,
+    ALNUM_9,
+}
+
+internal enum class OpenAiChatMaxTokensField(val wireKey: String) {
+    MAX_TOKENS("max_tokens"),
+    MAX_COMPLETION_TOKENS("max_completion_tokens"),
 }
 
 internal enum class OpenAiTemperatureSupport {
@@ -68,12 +78,12 @@ internal data class OpenAiChatProtocolCompat(
     val supportsLegacyReasoningFallback: Boolean = false,
     val supportsDeveloperRole: Boolean = false,
     val requiresReasoningContentOnAssistantMessages: Boolean = false,
-    val defaultReasoningReplayField: String = "reasoning_content",
     val normalizeOpencodeReasoningField: Boolean = false,
     val cacheControlFormat: OpenAiChatCacheControlFormat? = null,
     val supportsTemperature: OpenAiTemperatureSupport = OpenAiTemperatureSupport.ALWAYS,
     val supportsStreamUsageOptions: Boolean = true,
-    val maxPipeToolCallIdLength: Int = 40,
+    val toolCallIdFormat: OpenAiChatToolCallIdFormat = OpenAiChatToolCallIdFormat.STANDARD,
+    val maxTokensField: OpenAiChatMaxTokensField = OpenAiChatMaxTokensField.MAX_TOKENS,
 )
 
 internal data class OpenAiResponsesProtocolCompat(
@@ -85,6 +95,7 @@ internal data class OpenAiResponsesProtocolCompat(
     val promptCacheKeyMaxLength: Int = 64,
     val requestsEncryptedReasoningInStatelessMode: Boolean = true,
     val supportsTemperature: OpenAiTemperatureSupport = OpenAiTemperatureSupport.ALWAYS,
+    val supportsMaxOutputTokens: Boolean = true,
 )
 
 internal data class GeminiGenerateContentProtocolCompat(
@@ -108,10 +119,10 @@ internal object ProtocolCompat {
     private const val CONTEXT_SAFETY_RATIO = 0.15
     private const val MIN_OUTPUT_WITH_RATIO_MARGIN = 32_768
     private const val MIN_CLAMPED_MAX_TOKENS = 1_024
+    const val OPENAI_RESPONSES_MIN_OUTPUT_TOKENS = 16
 
-    private val GEMINI_LEVEL_MODEL_REGEX = Regex(
-        """gemini-3(?:\.\d+)?-(?:pro|flash)|gemini(?:-live)?-([4-9]|\d{2,})|gemma-?4""",
-    )
+    // 仅旧代 Gemini 1.x / 2.x（如 2.5）使用 thinkingBudget，新一代及未来新命名模型默认使用离散 thinkingLevel。
+    private val GEMINI_BUDGET_MODEL_REGEX = Regex("""gemini-(?:1(?:\.\d+)?|2(?:\.\d+)?)\b""")
 
     private val DEEPSEEK_CHAT_EFFORT_MAP = mapOf(
         ReasoningEffort.LOW to ReasoningEffort.LOW,
@@ -232,6 +243,33 @@ internal object ProtocolCompat {
         return minOf(requestedMaxTokens, max(floor, room))
     }
 
+    /**
+     * 按上下文窗口与估算输入字符长度裁切可选的最大输出上限。
+     *
+     * 仅在模型存在有效输出上限时返回结果；若目录误标为不小于上下文窗口则先做半窗保护，
+     * 再按当前请求占用动态收缩，避免长对话触发超窗 400。
+     */
+    fun resolveMaxOutputTokens(
+        requestedMaxTokens: Int?,
+        contextWindow: Int?,
+        estimatedInputChars: Int,
+        minFloor: Int = 1,
+    ): Int? {
+        val raw = requestedMaxTokens?.takeIf { it > 0 } ?: return null
+        val window = contextWindow?.takeIf { it > 0 }
+        val capped = if (window != null && raw >= window) {
+            (window / 2).coerceAtLeast(minFloor)
+        } else {
+            raw
+        }
+        val estimatedInputTokens = (estimatedInputChars / 4).coerceAtLeast(0)
+        return clampMaxTokensToContext(
+            requestedMaxTokens = capped,
+            contextWindow = window,
+            estimatedInputTokens = estimatedInputTokens,
+        ).coerceAtLeast(minFloor)
+    }
+
     fun openAiChat(config: AgentModelClient.ModelConfig): OpenAiChatProtocolCompat {
         val resolvedSource = sourceType(config)
         val model = config.model.trim().lowercase()
@@ -239,11 +277,6 @@ internal object ProtocolCompat {
         val hasActiveReasoning = (config.reasoningCapabilities != null || isLegacyReasoningModel(resolvedSource, model)) &&
             config.effectiveReasoningEffort != ReasoningEffort.OFF
         val isOfficialOpenAiHost = host == "api.openai.com"
-        val replayField = config.reasoningReplayField
-            ?.trim()
-            ?.lowercase()
-            ?.takeIf { it in Model.KNOWN_REASONING_FIELDS && it != "reasoning_details" }
-            ?: "reasoning_content"
         val cacheControlFormat = if (
             resolvedSource == ProviderSourceTypes.OPENROUTER &&
             model.startsWith("anthropic/")
@@ -349,6 +382,10 @@ internal object ProtocolCompat {
                 label = "OpenRouter",
                 format = OpenAiChatThinkingFormat.OPENROUTER_OBJECT,
             )
+            ProviderSourceTypes.MISTRAL -> DialectSpec(
+                label = "Mistral",
+                format = OpenAiChatThinkingFormat.OPENAI_EFFORT,
+            )
             ProviderSourceTypes.STEPFUN -> DialectSpec(
                 label = "StepFun",
                 format = OpenAiChatThinkingFormat.OPENAI_EFFORT,
@@ -375,11 +412,21 @@ internal object ProtocolCompat {
             supportsLegacyReasoningFallback = isLegacyReasoningModel(resolvedSource, model),
             supportsDeveloperRole = isOfficialOpenAiHost && hasActiveReasoning,
             requiresReasoningContentOnAssistantMessages = resolvedSource == ProviderSourceTypes.DEEPSEEK && hasActiveReasoning,
-            defaultReasoningReplayField = replayField,
             normalizeOpencodeReasoningField = host == "opencode.ai",
             cacheControlFormat = cacheControlFormat,
             supportsTemperature = temperatureSupport,
-            supportsStreamUsageOptions = resolvedSource != ProviderSourceTypes.OPENROUTER,
+            supportsStreamUsageOptions = resolvedSource != ProviderSourceTypes.OPENROUTER &&
+                resolvedSource != ProviderSourceTypes.MISTRAL,
+            toolCallIdFormat = if (resolvedSource == ProviderSourceTypes.MISTRAL) {
+                OpenAiChatToolCallIdFormat.ALNUM_9
+            } else {
+                OpenAiChatToolCallIdFormat.STANDARD
+            },
+            maxTokensField = if (resolvedSource == ProviderSourceTypes.OPENAI) {
+                OpenAiChatMaxTokensField.MAX_COMPLETION_TOKENS
+            } else {
+                OpenAiChatMaxTokensField.MAX_TOKENS
+            },
         )
     }
 
@@ -387,6 +434,7 @@ internal object ProtocolCompat {
         val resolvedSource = sourceType(config)
         val model = config.model.trim().lowercase()
         val profile = ProviderConnectionProfile.forAuthMode(config.authMode)
+        val supportsMaxOutputTokens = profile != ProviderConnectionProfile.OPENAI_CODEX
         val temperatureSupport = if (profile == ProviderConnectionProfile.OPENAI_CODEX) {
             OpenAiTemperatureSupport.NEVER
         } else {
@@ -400,6 +448,7 @@ internal object ProtocolCompat {
                 effortMap = VOLCENGINE_EFFORT_MAP,
                 supportsPromptCacheKey = profile == null,
                 supportsTemperature = temperatureSupport,
+                supportsMaxOutputTokens = supportsMaxOutputTokens,
             )
             ProviderSourceTypes.ZHIPU -> OpenAiResponsesProtocolCompat(
                 sourceType = resolvedSource,
@@ -408,6 +457,7 @@ internal object ProtocolCompat {
                 effortMap = ZHIPU_EFFORT_MAP,
                 supportsPromptCacheKey = profile == null,
                 supportsTemperature = temperatureSupport,
+                supportsMaxOutputTokens = supportsMaxOutputTokens,
             )
             ProviderSourceTypes.HUNYUAN -> OpenAiResponsesProtocolCompat(
                 sourceType = resolvedSource,
@@ -416,6 +466,7 @@ internal object ProtocolCompat {
                 effortMap = emptyMap(),
                 supportsPromptCacheKey = profile == null,
                 supportsTemperature = temperatureSupport,
+                supportsMaxOutputTokens = supportsMaxOutputTokens,
             )
             else -> OpenAiResponsesProtocolCompat(
                 sourceType = resolvedSource,
@@ -423,22 +474,20 @@ internal object ProtocolCompat {
                 thinkingFormat = OpenAiResponsesThinkingFormat.OPENAI_REASONING,
                 supportsPromptCacheKey = profile == null,
                 supportsTemperature = temperatureSupport,
+                supportsMaxOutputTokens = supportsMaxOutputTokens,
             )
         }
     }
 
     fun geminiGenerateContent(config: AgentModelClient.ModelConfig): GeminiGenerateContentProtocolCompat {
         val resolvedSource = sourceType(config)
-        val normalizedModel = config.model.trim().lowercase()
-            .removePrefix("publishers/google/models/")
-            .removePrefix("models/")
-        val usesLevel = normalizedModel == "gemini-flash-latest" ||
-            normalizedModel == "gemini-flash-lite-latest" ||
-            GEMINI_LEVEL_MODEL_REGEX.containsMatchIn(normalizedModel)
+        val normalizedModel = GeminiModelCapabilities.normalize(config.model)
+        val usesBudget = config.reasoningCapabilities?.supportsBudget == true ||
+            GEMINI_BUDGET_MODEL_REGEX.containsMatchIn(normalizedModel)
         return GeminiGenerateContentProtocolCompat(
             sourceType = resolvedSource,
             supportsTemperature = config.supportsTemperature != false,
-            usesDiscreteThinkingLevel = usesLevel,
+            usesDiscreteThinkingLevel = !usesBudget,
         )
     }
 

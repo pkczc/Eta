@@ -157,6 +157,13 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         return false
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!destroyed) {
+            mainHandler.post { overlayHost.onConfigurationChanged() }
+        }
+    }
+
     override fun onDestroy() {
         // 须在取消本服务的运行之前判断，取消后注册表里查不到自己的运行
         val keepVirtualDisplay = guiOwnedOutsideRuntime()
@@ -464,10 +471,11 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             }
         }
         // Root 入口保留原有绑定服务生命周期；新增 FGS 不能成为厂商后台入口的新前置权限。
-        // 定时任务显式关闭运行进度通知且设备具备后台豁免时，同样跳过 FGS，做到运行时 0 通知。
-        val silentScheduledRun = isSilentScheduledRun(request)
-        val skipForegroundLease = silentScheduledRun &&
-            ScheduledTaskRunner.canRunSilentlyWithoutForegroundService(this)
+        // 静默定时任务与主动心智脉搏在设备具备后台豁免时跳过 FGS，做到运行时 0 通知。
+        val silentBackgroundRun = isSilentBackgroundRun(request)
+        val isMindPulseRun = request.handoff?.source == AgentRuntimeWire.ETA_MIND_PULSE_HANDOFF_SOURCE
+        val skipForegroundLease = isMindPulseRun ||
+            (silentBackgroundRun && ScheduledTaskRunner.canRunSilentlyWithoutForegroundService(this))
         if (!skipForegroundLease) {
             val allowBoundFallback = RootAccess.isGranted
             val executionHeld = AgentExecutionService.acquire(
@@ -534,6 +542,7 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             onAcceptedEvent = { event, _ ->
                 handleAcceptedRunEvent(run, event)
             },
+            onFinalizing = run::markFinalizing,
             persistArtifacts = ::persistRunArtifacts,
         ).execute(run.session, run.request)
         if (!outcome.shouldUpdateHost) return
@@ -557,7 +566,10 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
     ) {
         if (event is AgentEvent.GuiControlChanged) {
             run.guiStatus = event.status
-            if (event.status == GuiControlStatus.Acquired) lastGuiOwnerRunId = run.runId
+            if (event.status == GuiControlStatus.Acquired) {
+                run.hasUsedGuiOverlay = true
+                lastGuiOwnerRunId = run.runId
+            }
         }
         mainHandler.post {
             if (destroyed) return@post
@@ -568,8 +580,9 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 !guiState.userPaused && lastGuiOwnerRunId == run.runId && (ownsGui || guiState.ownerRunId == null)) {
                 bindDisplayedRun(run)
             }
-            if (AgentOverlayVisibilityPolicy.shouldRecordForegroundExecution(event, true)) {
+            if (AgentOverlayVisibilityPolicy.shouldRecordForegroundExecution(event, true, run.hasUsedGuiOverlay)) {
                 run.hasExecutedForegroundTool = true
+                run.hasUsedGuiOverlay = true
             }
             runCatching {
                 run.overlayState = run.overlayState.applyEvent(event)
@@ -824,7 +837,8 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         events: List<AgentEvent>
     ) {
         val handoff = request.handoff ?: return
-        AgentExternalArchivePayload.from(handoff.payload) ?: return
+        val archivePayload = AgentExternalArchivePayload.from(handoff.payload) ?: return
+        if (!archivePayload.hasArchivableOutput(result.content, result.transcript)) return
         val userImagePreviews = if (
             handoff.source == AgentRuntimeWire.ETA_VOICE_HANDOFF_SOURCE
         ) {
@@ -1034,7 +1048,8 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             runs.all().any { run ->
                 !run.session.isTerminal &&
                     !run.session.controller.isCancelled &&
-                    !run.session.controller.isPaused
+                    !run.session.controller.isPaused &&
+                    !isSilentBackgroundRun(run.request)
             }
         setKeepScreenOn(enabled)
     }
@@ -1042,9 +1057,12 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
     private fun applyGuiControlState(guiState: GuiControlCoordinator.State) {
         if (destroyed) return
         val owner = guiState.ownerRunId?.let(runs::get)
-        if (owner != null && displayedRun !== owner) {
-            bindDisplayedRun(owner)
-            AgentHapticFeedback.perform(this, AgentHapticFeedback.Type.RUN_STARTED)
+        if (owner != null) {
+            owner.hasUsedGuiOverlay = true
+            if (displayedRun !== owner) {
+                bindDisplayedRun(owner)
+                AgentHapticFeedback.perform(this, AgentHapticFeedback.Type.RUN_STARTED)
+            }
         }
         when {
             guiState.userPaused -> {
@@ -1084,9 +1102,10 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
     private fun publishExecutionState() {
         val guiState = guiControl.state.value
         val activeRuns = runs.all().filterNot { it.session.isTerminal }
-        val visibleRuns = activeRuns.filterNot { isSilentScheduledRun(it.request) }
+        val visibleRuns = activeRuns.filterNot { isSilentBackgroundRun(it.request) }
         val owner = activeRuns.firstOrNull { it.runId == guiState.ownerRunId }
-        val targetRun = owner ?: visibleRuns.firstOrNull() ?: activeRuns.firstOrNull()
+        val promotableBackgroundRun = visibleRuns.firstOrNull { !it.hasUsedGuiOverlay && !it.isEnding }
+        val targetRun = owner ?: promotableBackgroundRun ?: visibleRuns.firstOrNull() ?: activeRuns.firstOrNull()
         val allActiveRunsSilent = activeRuns.isNotEmpty() && visibleRuns.isEmpty() && owner == null
         val status = if (owner != null && guiState.userPaused) {
             AgentOverlayStatus.Paused
@@ -1101,9 +1120,15 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         val archive = handoff
             ?.takeIf { it.source != AgentRuntimeWire.AGENT_UI_HANDOFF_SOURCE }
             ?.let { item -> AgentExternalArchivePayload.from(item.payload)?.conversationKey?.let { item.source to it } }
-        val guiOverlayActive = overlayHost.isCapsuleVisible ||
-            (owner != null && !owner.session.isTerminal) ||
-            overlayHost.virtualDisplayActive
+        val suppressLiveUpdate = AgentOverlayVisibilityPolicy.shouldSuppressLiveUpdate(
+            capsuleVisible = overlayHost.isCapsuleVisible,
+            resultCardVisible = overlayHost.isResultCardVisible,
+            virtualDisplayActive = overlayHost.virtualDisplayActive,
+            hasActiveGuiOwner = owner != null && !owner.session.isTerminal,
+            allActiveRunsSilent = allActiveRunsSilent,
+            targetRunUsedGuiOverlay = targetRun?.hasUsedGuiOverlay == true,
+            targetRunFinalizing = targetRun?.isEnding == true,
+        )
         AgentExecutionService.updateRunStatus(
             this,
             if (allActiveRunsSilent) null else status,
@@ -1111,19 +1136,31 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
             conversationId = conversationId,
             archivedSource = archive?.first.orEmpty(),
             archivedKey = archive?.second.orEmpty(),
-            startedAtEpochMs = targetRun?.startedAtEpochMs ?: 0L,
-            suppressLiveUpdate = guiOverlayActive || allActiveRunsSilent,
+            taskTitle = targetRun?.request?.let(::executionTaskTitle).orEmpty(),
+            suppressLiveUpdate = suppressLiveUpdate,
         )
     }
 
-    private fun isSilentScheduledRun(request: AgentRuntimeWire.RunRequest): Boolean {
-        val handoff = request.handoff ?: return false
-        if (handoff.source != AgentRuntimeWire.SCHEDULED_TASK_HANDOFF_SOURCE) return false
-        val scheduled = AgentExternalArchivePayload.from(handoff.payload)
+    /** 定时任务用任务名；其余运行用当前模型名（优先显示名，回退模型 ID）。 */
+    private fun executionTaskTitle(request: AgentRuntimeWire.RunRequest): String {
+        val scheduledName = scheduledRunContext(request)?.taskName?.let(::executionTaskSummary).orEmpty()
+        if (scheduledName.isNotEmpty()) return scheduledName
+        return executionModelLabel(request.config.modelDisplayName, request.config.model)
+    }
+
+    private fun isSilentBackgroundRun(request: AgentRuntimeWire.RunRequest): Boolean =
+        request.handoff?.source == AgentRuntimeWire.ETA_MIND_PULSE_HANDOFF_SOURCE ||
+            isSilentScheduledRun(request)
+
+    private fun isSilentScheduledRun(request: AgentRuntimeWire.RunRequest): Boolean =
+        scheduledRunContext(request)?.showRunningNotification == false
+
+    private fun scheduledRunContext(request: AgentRuntimeWire.RunRequest): ScheduledTaskRunContext? {
+        val handoff = request.handoff ?: return null
+        if (handoff.source != AgentRuntimeWire.SCHEDULED_TASK_HANDOFF_SOURCE) return null
+        return AgentExternalArchivePayload.from(handoff.payload)
             ?.adapterPayload
             ?.let(ScheduledTaskRunContext::fromAdapterPayload)
-            ?: return false
-        return !scheduled.showRunningNotification
     }
 
     @SuppressLint("WakelockTimeout")
@@ -1202,12 +1239,15 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
                 etaUiInForeground = MainActivity.isInForeground,
             )
         ) {
-            // 撤掉胶囊和边缘光，改显半屏结果卡片；无交互时由卡片自身延时退场并回调关闭
+            // 先挂出半屏结果卡片再发布执行态，确保 isResultCardVisible 紧接胶囊退场，不露出灵动岛空窗
             overlayHost.resetExpansion()
             removeAmbientWindows()
-            publishExecutionState()
-            if (!overlayHost.showResultCard()) dismissAndStop()
-            mainHandler.removeCallbacksAndMessages(hideToken)
+            if (overlayHost.showResultCard()) {
+                publishExecutionState()
+                mainHandler.removeCallbacksAndMessages(hideToken)
+            } else {
+                dismissAndStop()
+            }
         } else {
             dismissAndStop()
         }
@@ -1225,6 +1265,8 @@ internal class AgentRuntimeService : Service(), LifecycleOwner, SavedStateRegist
         if (runs.all().isEmpty() && !guiControl.state.value.userPaused) {
             if (!guiOwnedOutsideRuntime()) VirtualDisplayController.release(this)
             stopSelf()
+        } else {
+            publishExecutionState()
         }
     }
 

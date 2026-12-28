@@ -2,6 +2,7 @@ package io.github.pkczc.eta.ui.app
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +42,7 @@ import io.github.pkczc.eta.data.repository.SpeechSettingsRepository
 import io.github.pkczc.eta.ui.components.AdaptiveTopAppBar
 import io.github.pkczc.eta.ui.components.AgentTopBarChatHeader
 import io.github.pkczc.eta.ui.components.ChatImagePreviewHost
+import io.github.pkczc.eta.ui.components.pane.ConversationPaneState
 import io.github.pkczc.eta.ui.components.pane.ConversationSidePaneScaffold
 import io.github.pkczc.eta.ui.components.LocalChatImagePreviewer
 import io.github.pkczc.eta.ui.components.RoleplayChatUi
@@ -86,7 +89,6 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import io.github.pkczc.eta.ui.state.displayName
 
 /**
  * Agent App 统一壳层。
@@ -101,10 +103,8 @@ internal fun AgentAppShell(
     currentRoute: AppRoute?,
     isCurrentRoute: Boolean,
     conversationPaneState: ConversationPaneUiState?,
-    isConversationPaneOpen: Boolean,
+    conversationPaneController: ConversationPaneState,
     onBack: () -> Unit,
-    onOpenConversationPane: () -> Unit,
-    onDismissConversationPane: () -> Unit,
     onSearchConversations: (String) -> Unit,
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
@@ -113,6 +113,7 @@ internal fun AgentAppShell(
     onConversationTogglePin: (ConversationSummaryUi) -> Unit,
     onConversationRename: (ConversationSummaryUi) -> Unit,
     onConversationExport: (ConversationSummaryUi) -> Unit,
+    onConversationCopyId: (ConversationSummaryUi) -> Unit = {},
     onConversationDelete: (ConversationSummaryUi) -> Unit,
     onConversationsDelete: (List<ConversationSummaryUi>, () -> Unit) -> Unit = { _, _ -> },
     onCreateProject: () -> Unit = {},
@@ -123,10 +124,7 @@ internal fun AgentAppShell(
     onConversationMoveToProject: (ConversationSummaryUi) -> Unit = {},
     onConversationRemoveFromProject: (ConversationSummaryUi) -> Unit = {},
     onConversationsMoveToProject: (List<ConversationSummaryUi>, () -> Unit) -> Unit = { _, _ -> },
-    onOpenTools: () -> Unit,
-    onOpenSkills: () -> Unit,
     onOpenScheduledTasks: () -> Unit = {},
-    onOpenCharacters: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenModelProviders: () -> Unit,
@@ -147,13 +145,18 @@ internal fun AgentAppShell(
     val isDockedMode = conversationPaneState != null &&
         currentRoute is AppRoute.Home &&
         rememberWindowWidthDp() >= DockedConversationPaneMinWidth
+    val paneScope = rememberCoroutineScope()
     val handleToggleConversationPane: () -> Unit = {
         if (isDockedMode && onToggleDockedPane != null) {
             onToggleDockedPane()
-        } else if (isConversationPaneOpen) {
-            onDismissConversationPane()
         } else {
-            onOpenConversationPane()
+            paneScope.launch {
+                if (conversationPaneController.isOpen || conversationPaneController.isRevealed) {
+                    conversationPaneController.close()
+                } else {
+                    conversationPaneController.open()
+                }
+            }
         }
     }
 
@@ -169,6 +172,13 @@ internal fun AgentAppShell(
             ),
             topBar = {
                 if (currentRoute !is AppRoute.Settings) {
+                    val isPaneOpen = (isDockedMode && isDockedPaneExpanded) ||
+                        conversationPaneController.isOpen ||
+                        conversationPaneController.isRevealed
+                    val showProactiveDot = currentRoute is AppRoute.Home &&
+                        homeTitle != null &&
+                        !isPaneOpen &&
+                        conversationPaneState?.proactiveDispatches?.isNotEmpty() == true
                     AgentTopBar(
                         route = currentRoute,
                         isCurrentRoute = isCurrentRoute,
@@ -177,6 +187,7 @@ internal fun AgentAppShell(
                         onBack = onBack,
                         onOpenConversationPane = handleToggleConversationPane,
                         isDockedSidebarExpanded = isDockedMode && isDockedPaneExpanded,
+                        showProactiveDot = showProactiveDot,
                         onNewConversation = onHomeNewConversationInContext ?: onNewConversation,
                         onOpenTerminal = onOpenTerminal,
                         onOpenBrowser = onOpenBrowser,
@@ -211,16 +222,15 @@ internal fun AgentAppShell(
         if (conversationPaneState != null && currentRoute is AppRoute.Home) {
             ConversationSidePaneScaffold(
                 state = conversationPaneState,
-                visible = isConversationPaneOpen,
+                paneState = conversationPaneController,
                 backHandlerEnabled = isCurrentRoute,
-                onOpen = onOpenConversationPane,
-                onDismiss = onDismissConversationPane,
                 onSearchChange = onSearchConversations,
                 onNewConversation = onNewConversation,
                 onConversationSelected = onSelectConversation,
                 onConversationTogglePin = onConversationTogglePin,
                 onConversationRename = onConversationRename,
                 onConversationExport = onConversationExport,
+                onConversationCopyId = onConversationCopyId,
                 onConversationDelete = onConversationDelete,
                 onConversationsDelete = onConversationsDelete,
                 onCreateProject = onCreateProject,
@@ -234,12 +244,8 @@ internal fun AgentAppShell(
                 onConversationsMoveToProject = onConversationsMoveToProject,
                 onOpenSettings = onOpenSettings,
                 onOpenModelProviders = onOpenModelProviders,
-                onOpenTools = onOpenTools,
-                onOpenSkills = onOpenSkills,
                 onOpenScheduledTasks = onOpenScheduledTasks,
-                onOpenCharacters = onOpenCharacters,
                 onOpenPermissions = onOpenPermissions,
-                activeModelLabel = homeModelPickerState?.selectedModel?.displayName,
                 hasPermissionAttention = hasPermissionAttention,
                 dockedExpanded = isDockedPaneExpanded,
                 onToggleDocked = onToggleDockedPane,
@@ -271,6 +277,7 @@ private fun AgentTopBar(
     onBack: () -> Unit,
     onOpenConversationPane: () -> Unit,
     isDockedSidebarExpanded: Boolean,
+    showProactiveDot: Boolean = false,
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
@@ -289,11 +296,12 @@ private fun AgentTopBar(
             isCurrentRoute = isCurrentRoute,
             onOpenConversationPane = onOpenConversationPane,
             isDockedSidebarExpanded = isDockedSidebarExpanded,
+            showProactiveDot = showProactiveDot,
             onNewConversation = onNewConversation,
             onOpenTerminal = onOpenTerminal,
             onOpenBrowser = onOpenBrowser,
             onEditCurrentProject = onEditCurrentProject,
-        ) {
+        ) { topBarBackdrop ->
             AgentTopBarChatHeader(
                 conversationTitle = homeTitle,
                 character = homeCharacter,
@@ -301,6 +309,7 @@ private fun AgentTopBar(
                 isStreaming = isHomeStreaming,
                 onModelSelected = onHomeModelSelected,
                 onOpenCharacter = onOpenCharacter,
+                backdrop = topBarBackdrop,
             )
         }
         return
@@ -322,11 +331,12 @@ private fun HomeTopBar(
     isCurrentRoute: Boolean,
     onOpenConversationPane: () -> Unit,
     isDockedSidebarExpanded: Boolean,
+    showProactiveDot: Boolean = false,
     onNewConversation: () -> Unit,
     onOpenTerminal: () -> Unit,
     onOpenBrowser: () -> Unit,
     onEditCurrentProject: (() -> Unit)? = null,
-    centerContent: @Composable () -> Unit,
+    centerContent: @Composable (Backdrop?) -> Unit,
 ) {
     val surfaceColor = MiuixTheme.colorScheme.surface
     val horizontalCutoutSides = LocalHorizontalCutoutSides.current
@@ -343,11 +353,12 @@ private fun HomeTopBar(
     val bandBrush = remember(surfaceColor) { GlassTopAppBarDefaults.bandBrush(surfaceColor) }
     var backgroundCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val progressiveBackdrop = if (progressiveSource != null) {
-        rememberLayerBackdrop {
-            val coordinates = backgroundCoordinates?.takeIf { it.isAttached }
-            with(progressiveSource) { drawBackdrop(this@rememberLayerBackdrop, coordinates) }
-            drawContent()
-        }
+        rememberLayerBackdrop(
+            onDrawUnderlay = {
+                val coordinates = backgroundCoordinates?.takeIf { it.isAttached }
+                with(progressiveSource) { drawBackdrop(this@rememberLayerBackdrop, coordinates) }
+            },
+        )
     } else {
         null
     }
@@ -383,12 +394,22 @@ private fun HomeTopBar(
                 onClick = onOpenConversationPane,
                 backdrop = buttonBackdrop,
             ) {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Sidebar),
-                    modifier = Modifier.size(28.dp),
-                    tint = sidebarIconTint,
-                    contentDescription = stringResource(R.string.action_conversation_history),
-                )
+                Box {
+                    Icon(
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Sidebar),
+                        modifier = Modifier.size(28.dp),
+                        tint = sidebarIconTint,
+                        contentDescription = stringResource(R.string.action_conversation_history),
+                    )
+                    if (showProactiveDot) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(6.dp)
+                                .background(MiuixTheme.colorScheme.primary, CircleShape),
+                        )
+                    }
+                }
             }
             Box(
                 modifier = Modifier
@@ -396,7 +417,7 @@ private fun HomeTopBar(
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                centerContent()
+                centerContent(buttonBackdrop)
             }
             TopBarOverflowMenu(
                 backdrop = buttonBackdrop,
@@ -557,8 +578,9 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.SpeechOss -> stringResource(R.string.speech_oss_title)
     is AppRoute.AppearanceSettings -> stringResource(R.string.appearance_title)
     is AppRoute.DataBackup -> stringResource(R.string.data_backup_title)
-    is AppRoute.Memory -> stringResource(R.string.route_memory)
+    is AppRoute.Memory -> stringResource(R.string.mind_studio_title)
     is AppRoute.LinuxEnvironment -> stringResource(R.string.route_linux_environment)
+    is AppRoute.LocalMagpie -> stringResource(R.string.magpie_title)
     is AppRoute.Workspace -> stringResource(R.string.capability_workspace)
     is AppRoute.SharedFolders -> stringResource(R.string.route_shared_folders)
     is AppRoute.LinuxFiles -> stringResource(R.string.route_linux_files)
@@ -571,5 +593,8 @@ private fun titleForRoute(route: AppRoute?): String = when (route) {
     is AppRoute.McpServerCalls -> stringResource(R.string.mcp_host_calls)
     is AppRoute.ModelProviderDetail -> stringResource(R.string.route_provider_details)
     is AppRoute.ModelProviderNew -> stringResource(R.string.route_new_provider)
+    is AppRoute.ModelEditor -> stringResource(
+        if (route.modelId.isNullOrBlank()) R.string.page_add_model_532a64 else R.string.page_edit_model_29e31e,
+    )
     null -> stringResource(R.string.app_name)
 }

@@ -9,6 +9,7 @@ import io.github.pkczc.eta.agent.model.AgentToolDefinition
 import io.github.pkczc.eta.agent.model.catalog.AgentToolCatalog
 import io.github.pkczc.eta.agent.model.format.AgentTraceFormatter
 import io.github.pkczc.eta.agent.model.provider.AgentModelClient
+import io.github.pkczc.eta.agent.model.provider.AgentModelFailure
 import io.github.pkczc.eta.agent.model.provider.AgentProviderClient
 import io.github.pkczc.eta.agent.model.provider.AssistantBlockKind
 import io.github.pkczc.eta.agent.model.provider.AssistantStopReason
@@ -603,10 +604,9 @@ class SubagentTest {
                 capabilitiesProvider = { AgentToolCapabilities(rootAvailable = false) },
                 scopedToolsFactory = { _, _, _ ->
                     AgentModelClient.ToolExecutor {
-                        // 返回敏感读取结果，验证步骤详情自动脱敏但外层 subagent 汇总仍对主会话可见。
+                        // 返回工具 JSON，验证 SubagentActivitySnapshot 摘要不会泄露原始字段。
                         AgentModelClient.ToolResult(
                             content = """{"ok":true,"secret":"OTP-998877"}""",
-                            sensitive = true,
                         )
                     }
                 },
@@ -629,7 +629,6 @@ class SubagentTest {
                         .toString(),
                 ),
             )
-            assertFalse("Outer subagent ToolResult must remain non-sensitive so parent saves summary", budgetResult.sensitive)
             val budgetPayload = JSONObject(budgetResult.content)
             assertTrue(budgetPayload.getBoolean("ok"))
             assertEquals(SubagentActivitySnapshot.STOP_MAX_STEPS, budgetPayload.getString("stop_reason"))
@@ -1138,6 +1137,89 @@ class SubagentTest {
         assertEquals("user", bounded.first().role)
         assertTrue(bounded.first().content.contains("历史裁剪提示"))
         assertEquals("a-60", bounded.last().content)
+    }
+
+    @Test
+    fun subagentRetriesTransientStreamServiceUnavailableErrorAndReportsRetryProgress() {
+        val context = RuntimeEnvironment.getApplication()
+        val scopeKey = "test-retry-${System.nanoTime()}"
+        val attempts = AtomicInteger(0)
+        val progressActions = Collections.synchronizedList(mutableListOf<String>())
+        val provider = object : AgentProviderClient {
+            override val id: String = "retry-fake"
+            override val capabilities = ProviderCapabilities(
+                endpoint = EndpointKind.CHAT_COMPLETIONS,
+                toolResultImages = false,
+            )
+
+            override fun complete(
+                request: ProviderRequest,
+                runController: AgentRunController,
+                onEvent: (ProviderEvent) -> Unit,
+            ): ProviderResponse {
+                if (attempts.incrementAndGet() == 1) {
+                    throw AgentModelFailure.stream(
+                        JSONObject()
+                            .put("type", "service_unavailable_error")
+                            .put("message", "upstream temporarily overloaded"),
+                        "模型接口 SSE 返回错误 (type=service_unavailable_error)：upstream temporarily overloaded",
+                    )
+                }
+                return ProviderResponse(
+                    assistantMessage = AgentMessage.assistant(
+                        content = "重试后完成检索",
+                        rawStopReason = "stop",
+                    ),
+                )
+            }
+        }
+
+        try {
+            val executor = SubagentExecutor(
+                appContext = context,
+                sessionScopeKey = scopeKey,
+                conversationId = "subagent-retry-test",
+                parentController = AgentRunController(),
+                configProvider = { testModelConfig(model = "test-model", modelDisplayName = "Test Model") },
+                providerFactory = { provider },
+                capabilitiesProvider = { AgentToolCapabilities(rootAvailable = false) },
+                scopedToolsFactory = { _, _, _ -> AgentModelClient.ToolExecutor { error("unused") } },
+                skillContext = SkillContext.EMPTY,
+                memoryContext = AgentMemoryContext.DISABLED,
+                additionalToolsProvider = { JSONArray() },
+                executionContext = null,
+                onProgress = { progress ->
+                    SubagentActivitySnapshot.decode(progress.snapshotJson)?.let { snap ->
+                        progressActions += snap.currentAction
+                    }
+                },
+            )
+
+            val result = executor.execute(
+                parentRound = 1,
+                toolCall = AgentModelClient.ToolCall(
+                    id = "call_retry",
+                    name = "subagent",
+                    argumentsJson = JSONObject()
+                        .put("name", "retry-worker")
+                        .put("description", "验证过载重试")
+                        .put("prompt", "执行检索任务")
+                        .put("readonly", true)
+                        .toString(),
+                ),
+            )
+
+            val json = JSONObject(result.content)
+            assertTrue(json.getBoolean("ok"))
+            assertEquals("重试后完成检索", json.getString("summary"))
+            assertEquals(2, attempts.get())
+            assertTrue(
+                "Expected retry progress action, got: $progressActions",
+                progressActions.any { it.contains("1/8") },
+            )
+        } finally {
+            SubagentSessionStore.clearConversation(scopeKey)
+        }
     }
 
     private fun testModelConfig(

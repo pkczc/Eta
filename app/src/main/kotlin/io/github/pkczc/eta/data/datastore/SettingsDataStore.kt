@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.pkczc.eta.config.Prefs
+import io.github.pkczc.eta.data.mind.MindSettings
 import io.github.pkczc.eta.data.model.AppearanceAccentColor
 import io.github.pkczc.eta.data.model.AppearancePaletteStyle
 import io.github.pkczc.eta.data.model.AppearanceSettings
@@ -20,6 +22,7 @@ import io.github.pkczc.eta.data.model.ConversationTitleSettings
 import io.github.pkczc.eta.data.model.DEFAULT_APPEARANCE_DENSITY_SCALE
 import io.github.pkczc.eta.data.model.ImageGenSettings
 import io.github.pkczc.eta.data.model.SpeechSettings
+import io.github.pkczc.eta.data.model.StartupConversationMode
 import io.github.pkczc.eta.data.model.SubagentSettings
 import io.github.pkczc.eta.data.model.WebToolsSettings
 import io.github.pkczc.eta.data.model.normalizeAppearanceDensityScale
@@ -38,6 +41,7 @@ internal object SettingsDataStore {
     private val SUBAGENT_SETTINGS = stringPreferencesKey("subagent_settings_v1")
     private val CONVERSATION_TITLE_SETTINGS = stringPreferencesKey("conversation_title_settings_v1")
     private val ASSISTANT_OVERLAY_SETTINGS = stringPreferencesKey("assistant_overlay_settings_v1")
+    private val MIND_SETTINGS = stringPreferencesKey("mind_settings_v1")
     private val speechJson = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -159,12 +163,90 @@ internal object SettingsDataStore {
         dataStore.edit { it[ASSISTANT_OVERLAY_SETTINGS] = speechJson.encodeToString(settings) }
     }
 
+    fun mindSettingsFlow(): Flow<MindSettings> {
+        ensureInitialized()
+        return dataStore.data
+            .catch { cause ->
+                if (cause is IOException) emit(emptyPreferences()) else throw cause
+            }
+            .map { prefs ->
+                prefs[MIND_SETTINGS]?.let { raw ->
+                    runCatching { speechJson.decodeFromString<MindSettings>(raw) }.getOrNull()
+                } ?: defaultMindSettingsFromPrefs()
+            }
+    }
+
+    suspend fun mindSettings(): MindSettings = mindSettingsFlow().first()
+
+    suspend fun setMindSettings(settings: MindSettings) {
+        ensureInitialized()
+        val normalized = normalizeMindSettings(settings)
+        dataStore.edit { it[MIND_SETTINGS] = speechJson.encodeToString(normalized) }
+        syncMindSettingsToPrefs(normalized)
+    }
+
+    suspend fun updateMindSettings(transform: (MindSettings) -> MindSettings): MindSettings {
+        ensureInitialized()
+        var resolved = defaultMindSettingsFromPrefs()
+        dataStore.edit { prefs ->
+            val current = prefs[MIND_SETTINGS]?.let { raw ->
+                runCatching { speechJson.decodeFromString<MindSettings>(raw) }.getOrNull()
+            } ?: defaultMindSettingsFromPrefs()
+            resolved = normalizeMindSettings(transform(current))
+            prefs[MIND_SETTINGS] = speechJson.encodeToString(resolved)
+        }
+        syncMindSettingsToPrefs(resolved)
+        return resolved
+    }
+
+    private fun defaultMindSettingsFromPrefs(): MindSettings = MindSettings(
+        enabled = Prefs.isMindEnabled(),
+        multiSourceDigestEnabled = Prefs.isMindMultiSourceEnabled(),
+        proactiveNotificationsEnabled = Prefs.isMindProactiveNotificationsEnabled(),
+        excludedPackages = Prefs.mindExcludedPackages(),
+    )
+
+    suspend fun setMindEnabled(enabled: Boolean) {
+        updateMindSettings { it.copy(enabled = enabled) }
+    }
+
+    suspend fun setMindMultiSourceEnabled(enabled: Boolean) {
+        updateMindSettings { it.copy(multiSourceDigestEnabled = enabled) }
+    }
+
+    suspend fun setMindProactiveNotificationsEnabled(enabled: Boolean) {
+        updateMindSettings { it.copy(proactiveNotificationsEnabled = enabled) }
+    }
+
+    suspend fun setMindExcludedPackages(excludedPackages: Set<String>) {
+        updateMindSettings { it.copy(excludedPackages = excludedPackages) }
+    }
+
+    private fun normalizeMindSettings(settings: MindSettings): MindSettings = settings.copy(
+        excludedPackages = settings.excludedPackages
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet(),
+        triageModelId = settings.triageModelId?.trim()?.takeIf { it.isNotEmpty() },
+        dailyTokenBudget = settings.effectiveDailyTokenBudget,
+    )
+
+    private fun syncMindSettingsToPrefs(settings: MindSettings) {
+        Prefs.syncMindPreferences(
+            enabled = settings.enabled,
+            multiSourceEnabled = settings.multiSourceDigestEnabled,
+            proactiveNotificationsEnabled = settings.proactiveNotificationsEnabled,
+            excludedPackages = settings.excludedPackages,
+        )
+    }
+
     private const val STORE_NAME = "eta_settings"
 
     private val SELECTED_PROVIDER_ID = stringPreferencesKey("selected_provider_id")
     private val SELECTED_MODEL_ID = stringPreferencesKey("selected_model_id")
     private val OFFICIAL_MODEL_CATALOG_REVISION = intPreferencesKey("official_model_catalog_revision")
     private val MEMORY_ENABLED = booleanPreferencesKey("memory_enabled")
+    private val STARTUP_CONVERSATION_MODE = stringPreferencesKey("startup_conversation_mode")
     private val LINUX_DISTRIBUTION = stringPreferencesKey("linux_distribution")
     private val APPEARANCE_THEME_MODE = stringPreferencesKey("appearance_theme_mode")
     private val APPEARANCE_MONET_ENABLED = booleanPreferencesKey("appearance_monet_enabled")
@@ -232,6 +314,7 @@ internal object SettingsDataStore {
             prefs.putOrRemove(SELECTED_PROVIDER_ID, updated.selectedProviderId)
             prefs.putOrRemove(SELECTED_MODEL_ID, updated.selectedModelId)
             prefs[MEMORY_ENABLED] = updated.memoryEnabled
+            prefs[STARTUP_CONVERSATION_MODE] = updated.startupConversationMode.persistedValue
             prefs.putAppearance(updated.appearance)
         }
     }
@@ -258,6 +341,9 @@ internal object SettingsDataStore {
 
     fun memoryEnabledFlow(): Flow<Boolean> =
         settingsFlow().map { it.memoryEnabled }
+
+    fun startupConversationModeFlow(): Flow<StartupConversationMode> =
+        settingsFlow().map { it.startupConversationMode }
 
     fun linuxDistributionFlow(): Flow<String?> {
         ensureInitialized()
@@ -322,6 +408,10 @@ internal object SettingsDataStore {
         updateSettings { it.copy(memoryEnabled = enabled) }
     }
 
+    suspend fun setStartupConversationMode(mode: StartupConversationMode) {
+        updateSettings { it.copy(startupConversationMode = mode) }
+    }
+
     suspend fun setLinuxDistribution(value: String?) {
         ensureInitialized()
         dataStore.edit { preferences -> preferences.putOrRemove(LINUX_DISTRIBUTION, value) }
@@ -358,6 +448,9 @@ internal object SettingsDataStore {
         selectedProviderId = this[SELECTED_PROVIDER_ID],
         selectedModelId = this[SELECTED_MODEL_ID],
         memoryEnabled = this[MEMORY_ENABLED] ?: true,
+        startupConversationMode = StartupConversationMode.fromPersistedValue(
+            this[STARTUP_CONVERSATION_MODE],
+        ),
         appearance = AppearanceSettings(
             themeMode = AppearanceThemeMode.fromPersistedValue(this[APPEARANCE_THEME_MODE]),
             monetEnabled = this[APPEARANCE_MONET_ENABLED] ?: false,

@@ -3,6 +3,7 @@ package io.github.pkczc.eta.ui.components
 import android.app.Application
 import android.os.Looper
 import android.os.SystemClock
+import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -41,8 +42,11 @@ import io.github.pkczc.eta.data.model.AppearanceSettings
 import io.github.pkczc.eta.data.model.AppearanceThemeMode
 import io.github.pkczc.eta.ui.screens.settings.AppearanceSettingsScreen
 import io.github.pkczc.eta.ui.app.AgentAppTheme
+import io.github.pkczc.eta.ui.components.chat.ChatMessageItem
 import io.github.pkczc.eta.ui.layout.TopBarBackdropLayout
 import io.github.pkczc.eta.ui.model.AgentToolsUiState
+import io.github.pkczc.eta.ui.model.SystemNoticeCode
+import io.github.pkczc.eta.ui.model.SystemNoticeMessageUi
 import io.github.pkczc.eta.ui.model.ToolGroupUi
 import io.github.pkczc.eta.ui.model.ToolItemUi
 import io.github.pkczc.eta.ui.navigation.AppRoute
@@ -461,11 +465,19 @@ class GlassComponentsTest {
         val recomposer = Recomposer(scope.coroutineContext)
         val state = TextFieldState("example", TextRange(1, 4))
         var visible by mutableStateOf(false)
+        var capturedEditorInfo: EditorInfo? = null
 
         try {
             mount(activity, scope, recomposer) {
                 AgentAppTheme(appearance = AppearanceSettings()) {
-                    SecureTextField(state = state, label = "密钥", visible = visible)
+                    InterceptPlatformTextInput(interceptor = { request, _ ->
+                        val info = EditorInfo()
+                        request.createInputConnection(info)
+                        capturedEditorInfo = info
+                        awaitCancellation()
+                    }) {
+                        SecureTextField(state = state, label = "密钥", visible = visible)
+                    }
                 }
             }
             for (reveal in listOf(false, true, false)) {
@@ -479,6 +491,17 @@ class GlassComponentsTest {
                 assertEquals("example", state.text.toString())
                 assertEquals(TextRange(1, 4), state.selection)
             }
+            val field = collectSemanticsNodes(activity.window.decorView).single {
+                it.config.contains(SemanticsProperties.Password)
+            }
+            controller.windowFocusChanged(true)
+            assertEquals(true, field.config[SemanticsActions.RequestFocus].action!!.invoke())
+            pumpFrames(activity, frameClock)
+            val editorInfo = requireNotNull(capturedEditorInfo)
+            assertEquals(InputType.TYPE_CLASS_TEXT, editorInfo.inputType and InputType.TYPE_MASK_CLASS)
+            assertEquals(0, editorInfo.inputType and InputType.TYPE_MASK_VARIATION)
+            assertEquals(0, editorInfo.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT)
+            assertTrue((editorInfo.imeOptions and EditorInfo.IME_FLAG_FORCE_ASCII) != 0)
         } finally {
             recomposer.cancel()
             scope.cancel()
@@ -552,6 +575,74 @@ class GlassComponentsTest {
             assertFalse(previewer.targetOpen)
             val textsAfterPop = collectAllTexts(activity)
             assertFalse("Viewer overlay should close immediately after route change", saveLabel in textsAfterPop)
+        } finally {
+            recomposer.cancel()
+            scope.cancel()
+            ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+            controller.pause().stop().destroy()
+            ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+        }
+    }
+
+    @Test
+    fun systemNoticeMessages_exposeRetryButtonNextToCopyAndInvokeRegenerateCallback() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup().visible()
+        val activity = controller.get()
+        val frameClock = BroadcastFrameClock()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + frameClock)
+        val recomposer = Recomposer(scope.coroutineContext)
+        val retriedIds = mutableListOf<String>()
+
+        try {
+            mount(activity, scope, recomposer) {
+                AgentAppTheme(appearance = AppearanceSettings()) {
+                    Column {
+                        ChatMessageItem(
+                            message = SystemNoticeMessageUi(id = "stopped-1", code = SystemNoticeCode.Stopped),
+                            onSuggestionClick = {},
+                            onRunTraceClick = {},
+                            onOpenBrowser = {},
+                            showBrowserShortcut = false,
+                            showCopyAction = true,
+                            showMessageActions = true,
+                            onRegenerateMessage = { retriedIds += it },
+                        )
+                        ChatMessageItem(
+                            message = SystemNoticeMessageUi(
+                                id = "failed-1",
+                                code = SystemNoticeCode.RuntimeFailed,
+                                detail = "网络连接中断，已重试 8 次仍未恢复",
+                            ),
+                            onSuggestionClick = {},
+                            onRunTraceClick = {},
+                            onOpenBrowser = {},
+                            showBrowserShortcut = false,
+                            showCopyAction = true,
+                            showMessageActions = true,
+                            onRegenerateMessage = { retriedIds += it },
+                        )
+                    }
+                }
+            }
+            pumpFrames(activity, frameClock)
+
+            val retryDescription = activity.getString(R.string.action_retry)
+            val copyDescription = activity.getString(R.string.copy_answer)
+            val nodes = collectSemanticsNodes(activity.window.decorView)
+            val copyButtons = nodes.filter { node ->
+                node.config.contains(SemanticsActions.OnClick) &&
+                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == copyDescription }
+            }
+            val retryButtons = nodes.filter { node ->
+                node.config.contains(SemanticsActions.OnClick) &&
+                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it == retryDescription }
+            }
+            assertEquals(2, copyButtons.size)
+            assertEquals(2, retryButtons.size)
+            retryButtons.forEach { button ->
+                assertEquals(true, button.config[SemanticsActions.OnClick].action?.invoke())
+            }
+            assertEquals(listOf("stopped-1", "failed-1"), retriedIds)
         } finally {
             recomposer.cancel()
             scope.cancel()

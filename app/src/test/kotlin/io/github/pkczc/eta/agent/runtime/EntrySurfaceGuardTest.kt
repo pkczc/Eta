@@ -1,5 +1,6 @@
 package io.github.pkczc.eta.agent.runtime
 
+import io.github.pkczc.eta.BuildConfig
 import io.github.pkczc.eta.agent.accessibility.PackageWindowVisibility
 import io.github.pkczc.eta.core.AgentLogger
 import org.junit.Assert.assertEquals
@@ -63,11 +64,11 @@ class EntrySurfaceGuardTest {
         )
 
         assertNotNull(guard)
-        assertEquals("io.github.pkczc.eta", guard?.targetPackageName)
+        assertEquals(BuildConfig.APPLICATION_ID, guard?.targetPackageName)
         assertTrue(guard?.dismissOnce() == true)
         assertTrue(guard?.dismissOnce() == true)
         assertEquals(1, dismissCalls.get())
-        assertEquals(setOf("io.github.pkczc.eta"), guard?.consumeScreenshotExcludedPackages())
+        assertEquals(setOf(BuildConfig.APPLICATION_ID), guard?.consumeScreenshotExcludedPackages())
     }
 
     @Test

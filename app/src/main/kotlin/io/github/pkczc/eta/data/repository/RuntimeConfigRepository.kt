@@ -16,6 +16,7 @@ import io.github.pkczc.eta.data.model.ProviderSetting
 import io.github.pkczc.eta.data.model.ProviderAuthModes
 import io.github.pkczc.eta.data.model.ProviderSourceTypes
 import io.github.pkczc.eta.data.model.ReasoningEffort
+import io.github.pkczc.eta.data.model.StartupConversationMode
 import io.github.pkczc.eta.data.model.SubagentSettings
 import io.github.pkczc.eta.data.model.enabledModel
 import io.github.pkczc.eta.data.model.runtimeProviderType
@@ -43,6 +44,18 @@ internal object RuntimeConfigRepository {
     fun cachedSelectedProviderId(): String? = SettingsDataStore.cachedSettingsOrNull()?.selectedProviderId
 
     fun cachedSelectedModelId(): String? = SettingsDataStore.cachedSettingsOrNull()?.selectedModelId
+
+    fun startupConversationModeFlow() = SettingsDataStore.startupConversationModeFlow()
+
+    fun cachedStartupConversationMode(): StartupConversationMode? =
+        SettingsDataStore.cachedSettingsOrNull()?.startupConversationMode
+
+    suspend fun startupConversationMode(): StartupConversationMode =
+        SettingsDataStore.settings().startupConversationMode
+
+    suspend fun setStartupConversationMode(mode: StartupConversationMode) {
+        SettingsDataStore.setStartupConversationMode(mode)
+    }
 
     fun subagentSettingsFlow() = SettingsDataStore.subagentSettingsFlow()
 
@@ -322,7 +335,7 @@ internal object RuntimeConfigRepository {
             model = model.modelId.trim(),
             modelDisplayName = model.displayName.trim(),
             contextWindow = model.effectiveContextWindow,
-            maxOutputTokens = model.maxOutputTokens,
+            maxOutputTokens = model.effectiveMaxOutputTokens,
             supportsImageInput = !model.isKnownTextOnly,
             supportsTemperature = model.supportsTemperature,
             reasoningReplayField = model.normalizedReasoningField,
@@ -354,7 +367,6 @@ internal object RuntimeConfigRepository {
     fun reasoningCapabilities(provider: ProviderSetting, model: Model): ModelReasoningCapabilities? {
         val effectiveProtocol = provider.effectiveProtocolFor(model)
         if (effectiveProtocol.isGemini) {
-            if (effectiveProtocol.isVertexAi) return GeminiModelCapabilities.resolveVertexReasoning(model)
             if (effectiveProtocol == ApiProtocol.GEMINI_GENERATE_CONTENT) {
                 return GeminiModelCapabilities.resolveGenerateContentReasoning(model)
             }

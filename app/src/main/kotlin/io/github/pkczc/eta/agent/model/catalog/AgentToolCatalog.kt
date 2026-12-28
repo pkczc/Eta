@@ -1,5 +1,6 @@
 package io.github.pkczc.eta.agent.model.catalog
 
+import io.github.pkczc.eta.agent.tool.AgentConsolidatedTools
 import io.github.pkczc.eta.agent.tool.AgentToolCapabilities
 import io.github.pkczc.eta.config.Prefs
 import org.json.JSONArray
@@ -22,6 +23,11 @@ internal object AgentToolCatalog {
     ): JSONArray =
         capabilities.project(JSONArray().also { tools ->
             AgentContextAppToolCatalog.appendTo(tools)
+            AgentContextAppToolCatalog.appendAppFunctions(
+                tools = tools,
+                allowList = deviceDirectTools,
+                allowExecute = deviceSensitiveActionTools,
+            )
             AgentGestureToolCatalog.appendTo(tools)
             AgentTextSystemToolCatalog.appendTo(tools)
             AgentDeviceToolCatalog.appendTo(
@@ -39,7 +45,10 @@ internal object AgentToolCatalog {
                 githubDiscovery = skillGitHubDiscovery,
                 githubInstall = skillGitHubInstall,
             )
-            if (memoryTools) AgentMemoryToolCatalog.appendTo(tools, writable = memoryWritable)
+            if (memoryTools) {
+                AgentMemoryToolCatalog.appendTo(tools, writable = memoryWritable)
+                AgentMindToolCatalog.appendTo(tools, writable = memoryWritable)
+            }
             if (terminalTools) {
                 AgentFileVisionToolCatalog.appendTo(tools)
                 AgentTerminalToolCatalog.appendTo(tools)
@@ -53,7 +62,12 @@ internal object AgentToolCatalog {
                     for (index in 0 until projected.length()) {
                         val tool = projected.getJSONObject(index)
                         val name = tool.getJSONObject("function").getString("name")
-                        if (Prefs.isToolEnabledInSet(name, disabledTools)) {
+                        if (!Prefs.isToolEnabledInSet(name, disabledTools)) continue
+                        if (AgentConsolidatedTools.find(name) != null) {
+                            AgentConsolidatedTools.filterTool(tool) { member ->
+                                Prefs.isToolEnabledInSet(member.legacyName, disabledTools)
+                            }?.let(filtered::put)
+                        } else {
                             filtered.put(tool)
                         }
                     }

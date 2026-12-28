@@ -4,9 +4,9 @@ import android.content.Context
 import io.github.pkczc.eta.R
 import io.github.pkczc.eta.core.AndroidAgentLogger
 import io.github.pkczc.eta.core.AppStrings
-import io.github.pkczc.eta.data.model.AsrProvider
 import io.github.pkczc.eta.data.model.SpeechCredentials
 import io.github.pkczc.eta.data.model.SpeechSettings
+import io.github.pkczc.eta.data.provider.SpeechModelCatalog
 import io.github.pkczc.eta.data.repository.SpeechSettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -158,7 +158,7 @@ internal class SpeechInputController(
                         Unit
                     }
                     try {
-                        if (config.asr == AsrProvider.QWEN_REALTIME || config.asr == AsrProvider.DOUBAO) {
+                        if (SpeechModelCatalog.asrCapabilities(config.asr).streaming) {
                             recognizeStream(
                                 config,
                                 secrets,
