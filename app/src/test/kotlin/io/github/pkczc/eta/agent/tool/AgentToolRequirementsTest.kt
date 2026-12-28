@@ -17,7 +17,8 @@ class AgentToolRequirementsTest {
         val tools = catalog(root = true)
             .also { CharacterMemoryTools.appendSchemas(it) }
             .also { ImageGenToolCatalog.appendTo(it) }
-        val executionOnly = setOf("input_text", "replace_text", "clear_text", "paste_text")
+        val executionOnly = setOf("input_text", "replace_text", "clear_text", "paste_text") +
+            AgentConsolidatedTools.legacyToolNames
         assertEquals(AgentToolRequirements.toolNames - executionOnly, tools.names())
         executionOnly.forEach { name -> assertFalse("$name 仅保留执行兼容，不再向模型暴露", name in tools.names()) }
         assertEquals(tools.length(), tools.names().size)
@@ -64,8 +65,8 @@ class AgentToolRequirementsTest {
             notificationsAllowed = false, usageAllowed = false, locationAllowed = false, colorOs = false,
         )
         val names = restricted.project(catalog(root = true)).names()
-        assertTrue(setOf("launch_app", "open_uri", "terminal", "browser_use").all { it in names })
-        assertTrue(setOf("observe_screen", "wait_for_text", "wait_for_package", "recent_notifications", "app_usage_summary", "get_current_location").none { it in names })
+        assertTrue(setOf("launch_app", "open_uri", "terminal", "browser_use", "device_info", "device_control", "alarm", "personal_activity").all { it in names })
+        assertTrue(setOf("observe_screen", "wait_for_text", "wait_for_package", "personal_search", "note", "read_credentials").none { it in names })
         assertEquals("ROOT_REQUIRED", restricted.unavailableCode("search_coloros_notes"))
         assertEquals("DEVICE_UNSUPPORTED", restricted.copy(rootAvailable = true).unavailableCode("search_coloros_notes"))
         assertEquals(null, restricted.copy(notificationsAllowed = true).unavailableCode("recent_notifications"))
@@ -99,6 +100,24 @@ class AgentToolRequirementsTest {
             .unavailableCode("search_bills"))
         assertEquals(null, AgentToolCapabilities(rootAvailable = true, colorOs = true, lsposedAvailable = false)
             .unavailableCode("search_bills"))
+    }
+
+    @Test
+    fun nonColorOsNarrowsPersonalSearchMatchEnumToNameOnly() {
+        val nonColorOsCatalog = AgentToolCatalog.build(
+            terminalTools = true, browserTools = true, deviceDirectTools = true,
+            deviceSensitiveReadTools = true, deviceSensitiveActionTools = true,
+            skillGitHubDiscovery = true, skillGitHubInstall = true, memoryTools = true,
+            capabilities = AgentToolCapabilities(rootAvailable = true, colorOs = false),
+        )
+        val matchEnum = nonColorOsCatalog.properties("personal_search")
+            .getJSONObject("match")
+            .getJSONArray("enum")
+        assertEquals(listOf("name"), (0 until matchEnum.length()).map { matchEnum.getString(it) })
+        val colorOsMatchEnum = catalog(root = true).properties("personal_search")
+            .getJSONObject("match")
+            .getJSONArray("enum")
+        assertEquals(listOf("name", "content"), (0 until colorOsMatchEnum.length()).map { colorOsMatchEnum.getString(it) })
     }
 
     private fun catalog(root: Boolean) = AgentToolCatalog.build(

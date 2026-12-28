@@ -3,6 +3,8 @@ package io.github.pkczc.eta.ui.app
 import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -32,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.fastRoundToInt
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -62,6 +66,7 @@ import io.github.pkczc.eta.R
 import io.github.pkczc.eta.agent.device.BoundedRootCommandExecutor
 import io.github.pkczc.eta.agent.device.DeviceLocationProvider
 import io.github.pkczc.eta.agent.device.RootAccess
+import io.github.pkczc.eta.agent.terminal.shellQuote
 import io.github.pkczc.eta.ui.screens.scheduled.ScheduledTaskDetailScreen
 import io.github.pkczc.eta.ui.screens.scheduled.ScheduledTaskEditorScreen
 import io.github.pkczc.eta.ui.screens.scheduled.ScheduledTasksScreen
@@ -75,6 +80,7 @@ import io.github.pkczc.eta.ui.components.ChatImagePreviewHost
 import io.github.pkczc.eta.ui.components.DialogActions
 import io.github.pkczc.eta.ui.components.LocalChatImagePreviewer
 import io.github.pkczc.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.pkczc.eta.ui.components.pane.rememberConversationPaneState
 import io.github.pkczc.eta.ui.layout.DockedConversationPaneMinWidth
 import io.github.pkczc.eta.ui.layout.DualPaneDividerWidth
 import io.github.pkczc.eta.ui.layout.DualPaneMinWidth
@@ -86,6 +92,7 @@ import io.github.pkczc.eta.ui.model.AgentHomeAction
 import io.github.pkczc.eta.ui.model.AgentMemoryAction
 import io.github.pkczc.eta.ui.model.AgentSkillsAction
 import io.github.pkczc.eta.ui.model.AgentSystemEnhanceAction
+import io.github.pkczc.eta.ui.model.AgentMessageUi
 import io.github.pkczc.eta.ui.model.AgentToolsAction
 import io.github.pkczc.eta.ui.model.ConversationSummaryUi
 import io.github.pkczc.eta.ui.model.LOCAL_NETWORK_PERMISSION_ITEM_ID
@@ -98,6 +105,7 @@ import io.github.pkczc.eta.ui.screens.providers.CommunityCatalogProviderScreen
 import io.github.pkczc.eta.ui.screens.providers.CommunityCatalogScreen
 import io.github.pkczc.eta.ui.screens.providers.ModelProviderDetailScreen
 import io.github.pkczc.eta.ui.screens.providers.ModelProviderListScreen
+import io.github.pkczc.eta.ui.screens.providers.ProviderModelEditScreen
 import io.github.pkczc.eta.ui.screens.backup.DataBackupScreen
 import io.github.pkczc.eta.ui.screens.browser.AgentBrowserActivity
 import io.github.pkczc.eta.agent.browser.BrowserSessionRegistry
@@ -123,6 +131,7 @@ import io.github.pkczc.eta.ui.screens.skills.AgentSkillsScreen
 import io.github.pkczc.eta.ui.screens.subagent.SubagentSettingsScreen
 import io.github.pkczc.eta.ui.screens.terminal.LinuxEnvironmentScreen
 import io.github.pkczc.eta.ui.screens.terminal.LinuxFilesScreen
+import io.github.pkczc.eta.ui.screens.terminal.LocalMagpieScreen
 import io.github.pkczc.eta.ui.screens.terminal.SharedFoldersScreen
 import io.github.pkczc.eta.ui.screens.terminal.TerminalEntryScreen
 import io.github.pkczc.eta.ui.screens.terminal.WorkspaceScreen
@@ -158,6 +167,7 @@ import top.yukonga.miuix.kmp.nav.transition.navGraphicsTransition
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import io.github.pkczc.eta.ui.state.TerminalProjectTarget
 import io.github.pkczc.eta.ui.state.AgentAppState
 import io.github.pkczc.eta.ui.state.ArchivedConversationRequest
 import io.github.pkczc.eta.ui.state.CharacterLibraryViewModel
@@ -276,7 +286,7 @@ fun AgentAppRoot(
         }
     }
     var navigationResetKey by rememberSaveable { mutableIntStateOf(0) }
-    val appViewModel = viewModel<AgentAppViewModel>()
+    val appViewModel = viewModel<AgentAppViewModel>(factory = AgentAppViewModel.Factory)
     val agentState = appViewModel.state
     val skills = appViewModel.skills
     val memory = appViewModel.memory
@@ -330,7 +340,7 @@ fun AgentAppRoot(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    var conversationPaneOpen by rememberSaveable { mutableStateOf(false) }
+    val conversationPaneController = rememberConversationPaneState()
     var dockedPaneExpanded by rememberSaveable { mutableStateOf(true) }
     var conversationRenameTarget by remember { mutableStateOf<ConversationSummaryUi?>(null) }
     var conversationDeleteTarget by remember { mutableStateOf<ConversationSummaryUi?>(null) }
@@ -378,11 +388,21 @@ fun AgentAppRoot(
         RuntimeConfigRepository.ensureDefaults(EtaApp.serviceInstance)
     }
 
+    fun closeConversationPane(animate: Boolean = false) {
+        uiScope.launch {
+            if (animate && !isHomeDockedMode) {
+                conversationPaneController.close()
+            } else {
+                conversationPaneController.snapTo(false)
+            }
+        }
+    }
+
     LaunchedEffect(requestedArchivedConversation) {
         val request = requestedArchivedConversation ?: return@LaunchedEffect
         // 外部入口的结果要先导入归档才有会话；找不到时停在当前界面，不切到无关的会话。
         if (agentState.openArchivedConversation(request.source, request.conversationKey)) {
-            conversationPaneOpen = false
+            closeConversationPane(animate = false)
             settingsDetailStack.clear()
             navigator.popToHome()
         }
@@ -391,7 +411,7 @@ fun AgentAppRoot(
 
     LaunchedEffect(requestedScheduledTaskId) {
         val taskId = requestedScheduledTaskId ?: return@LaunchedEffect
-        conversationPaneOpen = false
+        closeConversationPane(animate = false)
         if (isSettingsDualPane && backStack.lastOrNull() == AppRoute.Settings) {
             suppressDetailTransition = false
             detailNavigator.push(AppRoute.ScheduledTaskDetail(taskId))
@@ -406,7 +426,7 @@ fun AgentAppRoot(
         val conversationKey = assistantConversationKey ?: return@LaunchedEffect
         val opened = agentState.openAssistantConversation(conversationKey)
         if (opened) {
-            conversationPaneOpen = false
+            closeConversationPane(animate = false)
             settingsDetailStack.clear()
             // 接管落到主聊天舞台：与主界面同一页面、同一侧边对话列表，不再开独立对话页。
             navigator.popToHome()
@@ -417,7 +437,7 @@ fun AgentAppRoot(
     LaunchedEffect(sharedContent) {
         val request = sharedContent ?: return@LaunchedEffect
         focusManager.clearFocus()
-        conversationPaneOpen = false
+        closeConversationPane(animate = false)
         settingsDetailStack.clear()
         if (backStack.lastOrNull() != AppRoute.Home) {
             navigator.popToHome()
@@ -427,16 +447,20 @@ fun AgentAppRoot(
         onSharedContentAccepted()
     }
 
-    fun pushRoute(
-        route: AppRoute,
-        restoreConversationPaneOnBack: Boolean = conversationPaneOpen,
-    ) {
+    fun pushRoute(route: AppRoute) {
         suppressNavTransition = false
         if (route == AppRoute.Settings && AppRoute.Settings !in backStack) {
             settingsDetailStack.clear()
         }
-        conversationPaneOpen = restoreConversationPaneOnBack
         navigator.push(route)
+    }
+
+    /** 从项目进入终端时新会话落在项目目录并复用该项目的会话；无项目入口只清除项目上下文。 */
+    fun openTerminal(project: Project?) {
+        val target = project?.let { TerminalProjectTarget.of(context, it) }
+        appViewModel.terminalStore.focusProject(target)
+        appViewModel.consoleStore.focusProject(target)
+        pushRoute(AppRoute.Terminal)
     }
 
     fun popRoute() {
@@ -447,11 +471,12 @@ fun AgentAppRoot(
     }
 
     fun selectConversation(conversationId: String) {
+        val onHome = backStack.lastOrNull() == AppRoute.Home
         focusManager.clearFocus()
         agentState.selectConversation(conversationId)
         settingsDetailStack.clear()
         navigator.popToHome()
-        conversationPaneOpen = false
+        closeConversationPane(animate = onHome)
     }
 
     LaunchedEffect(requestedConversationId) {
@@ -461,11 +486,12 @@ fun AgentAppRoot(
     }
 
     fun createConversation(projectId: String? = null) {
+        val onHome = backStack.lastOrNull() == AppRoute.Home
         focusManager.clearFocus()
         agentState.createConversation(projectId = projectId)
         settingsDetailStack.clear()
         navigator.popToHome()
-        conversationPaneOpen = false
+        closeConversationPane(animate = onHome)
     }
 
     fun removeConversationFromProject(conversation: ConversationSummaryUi) {
@@ -484,6 +510,41 @@ fun AgentAppRoot(
         context.startActivity(AgentBrowserActivity.createIntent(context, sessionKey))
     }
 
+    fun copyConversationId(conversationId: String) {
+        val id = conversationId.trim()
+        if (id.isEmpty()) return
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("conversation_id", id))
+        Toast.makeText(
+            context,
+            resources.getString(R.string.toast_conversation_id_copied),
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    SideEffect {
+        agentState.composerHostBridge = AgentAppState.ComposerHostBridge(
+            onOpenTerminal = { openTerminal(agentState.currentConversationProject) },
+            onOpenBrowser = { openConversationBrowser() },
+            onExportCurrentConversation = {
+                val currentId = agentState.conversationPaneState.selectedConversationId
+                    ?: return@ComposerHostBridge
+                val conversation = agentState.conversationPaneState.conversations
+                    .firstOrNull { it.id == currentId } ?: return@ComposerHostBridge
+                conversationExportTarget = conversation
+                conversationExportLauncher.launch(
+                    ConversationMarkdownExporter.defaultFileName(
+                        title = conversation.title.ifBlank { conversation.preview },
+                        fallback = resources.getString(R.string.conversation_export_default_name),
+                    ),
+                )
+            },
+        )
+    }
+    DisposableEffect(agentState) {
+        onDispose { agentState.composerHostBridge = AgentAppState.ComposerHostBridge() }
+    }
+
     @Composable
     fun RoutedShell(
         route: AppRoute,
@@ -500,13 +561,11 @@ fun AgentAppRoot(
             currentRoute = route,
             isCurrentRoute = backStack.lastOrNull() == route,
             conversationPaneState = agentState.conversationPaneState,
-            isConversationPaneOpen = conversationPaneOpen,
+            conversationPaneController = conversationPaneController,
             onBack = { popRoute() },
-            onOpenConversationPane = { conversationPaneOpen = true },
-            onDismissConversationPane = { conversationPaneOpen = false },
             onSearchConversations = { query -> agentState.updateSearchQuery(query) },
             onNewConversation = { createConversation() },
-            onOpenTerminal = { pushRoute(AppRoute.Terminal) },
+            onOpenTerminal = { openTerminal(currentProject) },
             onOpenBrowser = { openConversationBrowser() },
             onSelectConversation = { conversationId -> selectConversation(conversationId) },
             onConversationTogglePin = { conversation ->
@@ -523,6 +582,9 @@ fun AgentAppRoot(
                         fallback = resources.getString(R.string.conversation_export_default_name),
                     ),
                 )
+            },
+            onConversationCopyId = { conversation ->
+                copyConversationId(conversation.id)
             },
             onConversationDelete = { conversation ->
                 conversationDeleteTarget = conversation
@@ -573,10 +635,7 @@ fun AgentAppRoot(
                     )
                 }
             },
-            onOpenTools = { pushRoute(AppRoute.Tools) },
-            onOpenSkills = { pushRoute(AppRoute.Skills) },
             onOpenScheduledTasks = { pushRoute(AppRoute.ScheduledTasks) },
-            onOpenCharacters = { pushRoute(AppRoute.Characters) },
             onOpenPermissions = { pushRoute(AppRoute.Permissions) },
             onOpenSettings = { pushRoute(AppRoute.Settings) },
             onOpenModelProviders = { pushRoute(AppRoute.ModelProviders) },
@@ -707,7 +766,7 @@ fun AgentAppRoot(
             ) { binding, greeting ->
                 if (currentRoute() == route) {
                     agentState.startCharacterConversation(binding, greeting)
-                    conversationPaneOpen = false
+                    closeConversationPane(animate = false)
                     settingsDetailStack.clear()
                     navigator.popToHome()
                     // 开始新故事直接呈现首页；重置导航呈现态，避免多层退栈扫过角色列表。
@@ -811,11 +870,13 @@ fun AgentAppRoot(
                                 "background" -> {
                                     if (RootAccess.isGranted && Build.MANUFACTURER.lowercase() in setOf("oppo", "realme", "oneplus")) {
                                         uiScope.launch(Dispatchers.IO) {
+                                            val title = shellQuote(resources.getString(R.string.app_name))
+                                            val pkgName = shellQuote(context.packageName)
                                             BoundedRootCommandExecutor(AndroidAgentLogger).use {
                                                 it.execute(
                                                     "am start --user current -n " +
                                                         "com.oplus.battery/com.oplus.powermanager.fuelgaue.PowerControlActivity " +
-                                                        "--es title Eta --es pkgName io.github.pkczc.eta --es drainType APP",
+                                                        "--es title $title --es pkgName $pkgName --es drainType APP",
                                                 )
                                             }
                                         }
@@ -956,6 +1017,13 @@ fun AgentAppRoot(
                 onBack = onPop,
             )
         }
+        secondaryEntry<AppRoute.LocalMagpie>(swipeDismiss, showTopBarBackButton) {
+            LocalMagpieScreen(
+                context = context,
+                onNavigate = onPush,
+                onBack = onPop,
+            )
+        }
         secondaryEntry<AppRoute.SharedFolders>(swipeDismiss, showTopBarBackButton) {
             SharedFoldersScreen(
                 context = context,
@@ -1034,7 +1102,7 @@ fun AgentAppRoot(
                         )
                         if (opened) {
                             focusManager.clearFocus()
-                            conversationPaneOpen = false
+                            closeConversationPane(animate = false)
                             settingsDetailStack.clear()
                             navigator.popToHome()
                             navigationResetKey++
@@ -1067,12 +1135,21 @@ fun AgentAppRoot(
         secondaryEntry<AppRoute.ModelProviderDetail>(swipeDismiss, showTopBarBackButton) { route ->
             ModelProviderDetailScreen(
                 providerId = route.providerId,
+                onNavigate = onPush,
                 onBack = onPop,
             )
         }
         secondaryEntry<AppRoute.ModelProviderNew>(swipeDismiss, showTopBarBackButton) { route ->
             ModelProviderDetailScreen(
                 newType = route.providerType,
+                onNavigate = onPush,
+                onBack = onPop,
+            )
+        }
+        secondaryEntry<AppRoute.ModelEditor>(swipeDismiss, showTopBarBackButton) { route ->
+            ProviderModelEditScreen(
+                providerId = route.providerId,
+                modelId = route.modelId,
                 onBack = onPop,
             )
         }
@@ -1096,11 +1173,14 @@ fun AgentAppRoot(
             val activeSwipeDismiss = LocalAppearanceSettings.current.swipeDismissEnabled
                 .let { enabled -> swipeBackDirection.takeIf { enabled } }
             val systemCornerRadius = rememberNavSystemCornerRadius()
-            val rootNavTransition = if (suppressNavTransition) InstantNavTransition else NavTransitions.MiuixDefault
+            val rootNavTransition = if (suppressNavTransition) InstantNavTransition else RootOpaqueSlideTransition
             val rootNavEffects = if (suppressNavTransition) {
                 NavDisplayEffects.None
             } else {
-                NavDisplayEffects(cornerClipRadius = systemCornerRadius)
+                NavDisplayEffects(
+                    cornerClipRadius = systemCornerRadius,
+                    backdropColor = MiuixTheme.colorScheme.surface,
+                )
             }
             val settingsEntrySwipeDismiss = if (isSettingsDualPane && settingsDetailStack.size > 1) {
                 NavSwipeDirection.None
@@ -1144,7 +1224,9 @@ fun AgentAppRoot(
                             }
                             is AgentHomeAction.RegenerateMessage -> {
                                 val impact = agentState.messageRevisionImpact(action.id)
-                                if (agentState.homeState.roleplay != null || impact?.laterTurnCount == 0) {
+                                val isRoleplayRewrite = agentState.homeState.roleplay != null &&
+                                    agentState.homeState.messages.any { it.id == action.id && it is AgentMessageUi }
+                                if (isRoleplayRewrite || impact?.laterTurnCount == 0) {
                                     agentState.regenerateMessage(action.id)
                                 } else if (impact != null) {
                                     messageRegenerateTarget = MessageMutationTarget(action.id, impact.laterTurnCount)
@@ -1163,43 +1245,52 @@ fun AgentAppRoot(
                         }
                     }
                     entry<AppRoute.Home>(swipeDismiss = activeSwipeDismiss) {
-                        RoutedShell(route = AppRoute.Home, applyShellPadding = false) { shellPadding ->
-                            val activeProject = agentState.currentConversationProject
-                            val isBlankProjectDraft = activeProject != null &&
-                                agentState.homeState.messages.isEmpty() &&
-                                !agentState.homeState.hasEarlierMessages
-                            // 平板常驻侧栏与聊天舞台并排同时可交互，不能复用窄屏模态抽屉状态抑制聊天区输入法避让。
-                            AgentHomeScreen(
-                                state = agentState.homeState,
-                                modelPickerState = agentState.modelPickerState,
-                                isBranching = agentState.isBranchingCurrentConversation,
-                                conversationKey = agentState.conversationPaneState.selectedConversationId,
-                                topInset = shellPadding.calculateTopPadding(),
-                                onAction = handleChatAction,
-                                isLoadingConversation = agentState.isLoadingConversation,
-                                conversationLoadFailed = agentState.conversationLoadFailed,
-                                historyLoadState = agentState.historyLoadState,
-                                isDrawerOpen = !isHomeDockedMode && conversationPaneOpen,
-                                emptyContent = activeProject?.let { project ->
-                                    { emptyModifier ->
-                                        ProjectEmptyChatState(
-                                            project = project,
-                                            onEditProject = {
-                                                projectEditorRequest = ProjectEditorRequest(
-                                                    editingProject = project,
-                                                    openAfterCreate = false,
-                                                )
-                                            },
-                                            onOpenWorkspaceFiles = { pushRoute(AppRoute.Workspace) },
-                                            onOpenTerminal = { pushRoute(AppRoute.Terminal) },
-                                            modifier = emptyModifier,
-                                        )
-                                    }
-                                },
-                                inputPlaceholderOverride = if (isBlankProjectDraft) {
-                                    stringResource(R.string.project_hub_input_placeholder, activeProject.name)
-                                } else null,
-                            )
+                        HomeChatTheme {
+                            RoutedShell(route = AppRoute.Home, applyShellPadding = false) { shellPadding ->
+                                val activeProject = agentState.currentConversationProject
+                                val isBlankProjectDraft = activeProject != null &&
+                                    agentState.homeState.messages.isEmpty() &&
+                                    !agentState.homeState.hasEarlierMessages
+                                // 平板常驻侧栏与聊天舞台并排同时可交互，不能复用窄屏模态抽屉状态抑制聊天区输入法避让。
+                                AgentHomeScreen(
+                                    state = agentState.homeState,
+                                    modelPickerState = agentState.modelPickerState,
+                                    isBranching = agentState.isBranchingCurrentConversation,
+                                    conversationKey = agentState.conversationPaneState.selectedConversationId,
+                                    topInset = shellPadding.calculateTopPadding(),
+                                    onAction = handleChatAction,
+                                    isLoadingConversation = agentState.isLoadingConversation,
+                                    conversationLoadFailed = agentState.conversationLoadFailed,
+                                    historyLoadState = agentState.historyLoadState,
+                                    isDrawerOpen = !isHomeDockedMode &&
+                                        (conversationPaneController.isOpen || conversationPaneController.isRevealed),
+                                    onBrowserCompanionVisibilityChanged = { visible ->
+                                        // 840–1180dp 宽屏打开伴随浏览器时自动礼让折叠左侧会话栏，避免三栏过度挤压聊天区。
+                                        if (visible && isHomeDockedMode && windowWidthDp < 1180.dp) {
+                                            dockedPaneExpanded = false
+                                        }
+                                    },
+                                    emptyContent = activeProject?.let { project ->
+                                        { emptyModifier ->
+                                            ProjectEmptyChatState(
+                                                project = project,
+                                                onEditProject = {
+                                                    projectEditorRequest = ProjectEditorRequest(
+                                                        editingProject = project,
+                                                        openAfterCreate = false,
+                                                    )
+                                                },
+                                                onOpenWorkspaceFiles = { pushRoute(AppRoute.Workspace) },
+                                                onOpenTerminal = { openTerminal(project) },
+                                                modifier = emptyModifier,
+                                            )
+                                        }
+                                    },
+                                    inputPlaceholderOverride = if (isBlankProjectDraft) {
+                                        stringResource(R.string.project_hub_input_placeholder, activeProject.name)
+                                    } else null,
+                                )
+                            }
                         }
                     }
                     entry<AppRoute.Browser> { route ->
@@ -1622,14 +1713,14 @@ fun AgentAppRoot(
                     name = draft.name,
                     workingDirKind = draft.workingDirKind,
                     workingDirPath = draft.workingDirPath,
-                    createWorkspaceDirIfMissing = draft.createWorkspaceDirIfMissing,
+                    createDirIfMissing = draft.createDirIfMissing,
                     openAfterCreate = request.openAfterCreate,
                     moveConversationIds = request.moveConversationIdsAfterCreate,
                     onCreated = { created ->
                         if (request.openAfterCreate) {
                             settingsDetailStack.clear()
                             navigator.popToHome()
-                            conversationPaneOpen = false
+                            closeConversationPane(animate = false)
                         }
                         if (request.moveConversationIdsAfterCreate.isNotEmpty()) {
                             Toast.makeText(
@@ -1648,7 +1739,7 @@ fun AgentAppRoot(
                         workingDirKind = draft.workingDirKind,
                         workingDirPath = draft.workingDirPath,
                     ),
-                    createWorkspaceDirIfMissing = draft.createWorkspaceDirIfMissing,
+                    createDirIfMissing = draft.createDirIfMissing,
                 )
                 request.onCompleted()
             }
@@ -1791,6 +1882,19 @@ private data class MessageMutationTarget(
     val laterTurnCount: Int,
 )
 
+// 保持根路由被覆盖页 alpha 恒为 1f（由 NavDisplayEffects.dimAmount 统一叠加黑幕压暗）：
+// 若对含 LayerBackdrop + AGSL 渐进模糊的首页施加 0.9~1.0 alpha，转场结束拆除离屏层会导致深色侧栏颜色/亮度轻微闪跳。
+private val RootOpaqueSlideTransition: NavTransition = navGraphicsTransition(opaqueDepth = 1f) { scope ->
+    val width = scope.layoutSize.width.toFloat()
+    val d = scope.relativeDepth
+    val rtl = scope.layoutDirection == LayoutDirection.Rtl
+    if (d <= 0f) {
+        translationX = ((if (rtl) -1f else 1f) * (-d).coerceIn(0f, 1f) * width).fastRoundToInt().toFloat()
+    } else {
+        translationX = (if (rtl) 1f else -1f) * d.coerceIn(0f, 1f) * width * 0.25f
+    }
+}
+
 private val InstantNavTransition: NavTransition = navGraphicsTransition(
     opaqueDepth = 1f,
     dismissDirection = NavSwipeDirection.None,
@@ -1847,6 +1951,7 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     AppRoute.DataBackup,
     AppRoute.Memory,
     AppRoute.LinuxEnvironment,
+    AppRoute.LocalMagpie,
     AppRoute.SharedFolders,
     is AppRoute.LinuxFiles,
     AppRoute.ModelProviders,
@@ -1858,5 +1963,6 @@ internal fun AppRoute.isSettingsDetailRoute(): Boolean = when (this) {
     AppRoute.McpServerCalls,
     is AppRoute.ModelProviderDetail,
     is AppRoute.ModelProviderNew,
+    is AppRoute.ModelEditor,
     -> true
 }

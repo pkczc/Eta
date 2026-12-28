@@ -20,6 +20,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import io.github.pkczc.eta.config.Prefs
 import io.github.pkczc.eta.data.model.ReasoningEffort
@@ -57,6 +58,12 @@ internal object BreenoHooks {
         AgentAppContext.resolve(),
         R.string.injected_reasoning_label,
         "Reasoning",
+    )
+
+    private fun completedReasoningState(): String = injected(
+        AgentAppContext.resolve(),
+        R.string.reasoning_completed,
+        "Reasoning completed",
     )
 
     private const val DIRECTIVE_CLASS = "com.heytap.speech.engine.protocol.directive.Directive"
@@ -136,8 +143,8 @@ internal object BreenoHooks {
     )
     private val startedAgentRequests = BoundedRunIdSet(capacity = STARTED_REQUEST_CAPACITY)
     // Host actions and answer cards do not consistently carry the input room ID.
-    private val claimedAgentTurn = AtomicReference<String?>()
-    private val injectingAgentDirectives = ThreadLocal<Boolean>()
+    private val claimedAgentTurn = AtomicReference<BreenoTurn?>()
+    private val injectedFrame = ThreadLocal<BreenoFrame>()
     private val injectedAnswerSignatures = ConcurrentHashMap<String, Long>()
     private val historyPersistenceInFlight = BoundedRunIdSet(
         capacity = HANDLED_RUN_ID_CAPACITY,
@@ -286,7 +293,7 @@ internal object BreenoHooks {
         ) { chain ->
             val directives = chain.args.getOrNull(0) as? List<*>
             val origin = chain.args.getOrNull(1) as? String
-            if (claimedAgentTurn.get() == null || directives == null || injectingAgentDirectives.get() == true ||
+            if (claimedAgentTurn.get() == null || directives == null || injectedFrame.get() != null ||
                 runCatching { BreenoNativeMessage.isEtaInjected(origin) }.getOrDefault(false)
             ) return@intercept chain.proceed()
 
@@ -360,7 +367,8 @@ internal object BreenoHooks {
             description = "Breeno native cleanup operation",
         ) { chain ->
             val operation = chain.proceed()
-            suppressBreenoCleanup(operation, cleanType, noOp, claimedAgentTurn.get() != null)
+            val suppress = claimedAgentTurn.get()?.suppressCleanup(SystemClock.elapsedRealtime()) == true
+            suppressBreenoCleanup(operation, cleanType, noOp, suppress)
         } != null
     }
 
@@ -477,7 +485,18 @@ internal object BreenoHooks {
     }
 
     private fun shouldBlockAIChatAnswer(logger: ModuleLogger, classLoader: ClassLoader, bean: Any?): Boolean {
-        if (claimedAgentTurn.get() == null || injectingAgentDirectives.get() == true) return false
+        val frame = injectedFrame.get()
+        if (frame != null) {
+            if (bean != null) {
+                runCatching { frame.prepareAnswer(bean) }.onFailure {
+                    logger.warnThrottled("breeno_reasoning_animation") {
+                        "小布思考动画无法结束，type=${it.safeLogType()}"
+                    }
+                }
+            }
+            return false
+        }
+        if (claimedAgentTurn.get() == null) return false
         val roomId = invokeString(bean, "getRoomId").orEmpty().ifBlank { currentRoomId(classLoader) }
         val content = invokeString(bean, "getContent").orEmpty()
         if (isOwnInjectedAnswer(roomId, content) || hasClientLocalData(bean, INJECTED_MARKER_KEY)) {
@@ -557,6 +576,7 @@ internal object BreenoHooks {
             }
             return true
         }
+        val turn = BreenoTurn()
         var scheduled = false
         return runCatching {
             val renderRequest = request.copy(text = prompt)
@@ -612,7 +632,8 @@ internal object BreenoHooks {
                             error(localizedImageFailure(context, resolution))
                         }
                     }
-                    val result = AgentRuntimeClient(context, logger).run(
+                    val outcome = AgentRuntimeClient(context, logger).run(
+                        cancelOnInterrupt = true,
                         request = AgentRuntimeWire.RunRequest(
                             runId = request.runId,
                             prompt = prompt,
@@ -624,6 +645,15 @@ internal object BreenoHooks {
                     ) { event ->
                         if (activeAgentRun.get() === runState) {
                             streamRenderer.onEvent(event)
+                        }
+                    }
+                    val result = when (outcome) {
+                        is AgentRuntimeClient.RunOutcome.Completed -> outcome.result
+                        AgentRuntimeClient.RunOutcome.Detached -> {
+                            turn.finish(SystemClock.elapsedRealtime())
+                            activeAgentRun.compareAndSet(runState, null)
+                            Handler(Looper.getMainLooper()).post { streamRenderer.cancel() }
+                            return@Runnable
                         }
                     }
                     ackRunId = result.runId.ifBlank { null }
@@ -690,7 +720,7 @@ internal object BreenoHooks {
                                 val playback = speechPlayback ?: BreenoSpeechPlayback(context, logger)
                                     .also { speechPlayback = it }
                                 playback.speak(deliveredRunId, modelResponse.content) {
-                                    claimedAgentTurn.get() == request.runId
+                                    claimedAgentTurn.get() === turn
                                 }
                             }
                         }
@@ -714,6 +744,7 @@ internal object BreenoHooks {
                             "Breeno: 注入自定义模型响应失败，type=${throwable.safeLogType()}"
                         )
                     }
+                    turn.finish(SystemClock.elapsedRealtime())
                     activeAgentRun.compareAndSet(runState, null)
                 }
             }
@@ -730,7 +761,7 @@ internal object BreenoHooks {
             scheduled = true
             // Publish ownership before admitting the worker or returning to native
             // dispatch. Outbound text and voice queries must share this boundary.
-            claimedAgentTurn.set(request.runId)
+            claimedAgentTurn.set(turn)
             speechPlayback?.stop()
             val previousRun = activeAgentRun.getAndSet(runState)
             try {
@@ -1376,10 +1407,10 @@ internal object BreenoHooks {
 
             val finalRequest = fallbackRequest.copy(text = request.text)
             val missingReasoning = response.reasoningContent.drop(streamedReasoningChars)
-            val finalState = if (response.reasoningContent.isNotBlank()) {
-                breenoReasoningState()
+            val finalState = if (response.reasoningContent.isNotBlank() || reasoningState != null) {
+                completedReasoningState()
             } else {
-                reasoningState
+                null
             }
             return sendFrame(
                 request = finalRequest,
@@ -1481,7 +1512,7 @@ internal object BreenoHooks {
         request: TextRequest,
         content: String,
         reasoningContent: String,
-        reasoningState: String? = if (reasoningContent.isNotBlank()) breenoReasoningState() else null,
+        reasoningState: String? = if (reasoningContent.isNotBlank()) completedReasoningState() else null,
         isFinal: Boolean = true,
         type: Int = 2,
         uniqueId: String = System.currentTimeMillis().toString()
@@ -1533,12 +1564,12 @@ internal object BreenoHooks {
         )
         val agent = getAgent(classLoader)
             ?: error("HeytapSpeechEngine.mAgent is null")
-        val previous = injectingAgentDirectives.get()
-        injectingAgentDirectives.set(true)
+        val previous = injectedFrame.get()
+        injectedFrame.set(BreenoFrame(isFinal, reasoningState))
         try {
             requireNotNull(protocolTargets?.dispatchDirectives).invoke(agent, directives, origin)
         } finally {
-            if (previous == null) injectingAgentDirectives.remove() else injectingAgentDirectives.set(previous)
+            if (previous == null) injectedFrame.remove() else injectedFrame.set(previous)
         }
     }
 
@@ -1759,7 +1790,7 @@ internal object BreenoHooks {
                         content = response.content,
                         reasoningContent = response.reasoningContent,
                         reasoningState = if (response.reasoningContent.isNotBlank()) {
-                            breenoReasoningState()
+                            completedReasoningState()
                         } else {
                             null
                         },
@@ -2068,6 +2099,14 @@ internal object BreenoHooks {
             bean != null && invokeCompatible(bean, "getClientLocalData", key) != null
         }.getOrDefault(false)
 
+    internal class BreenoFrame(private val isFinal: Boolean, private val reasoningState: String?) {
+        fun prepareAnswer(bean: Any) {
+            if (isFinal && !reasoningState.isNullOrBlank()) {
+                invokeCompatible(bean, "setHasReasoningAnimPlayed", true)
+            }
+        }
+    }
+
     private fun invokeCompatible(target: Any, methodName: String, vararg args: Any?): Any? {
         val method = findCompatibleMethod(target.javaClass, methodName, args)
             ?: error("Method not found: ${target.javaClass.name}.$methodName/${args.size}")
@@ -2141,6 +2180,17 @@ internal object BreenoHooks {
         }
     }
 
+}
+
+internal class BreenoTurn {
+    @Volatile
+    private var finishedAt: Long? = null
+
+    fun finish(now: Long) {
+        finishedAt = now
+    }
+
+    fun suppressCleanup(now: Long): Boolean = finishedAt?.let { now - it <= 1_500L } ?: true
 }
 
 internal class PendingAckState(

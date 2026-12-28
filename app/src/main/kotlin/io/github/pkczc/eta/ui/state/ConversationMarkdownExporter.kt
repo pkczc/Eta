@@ -113,7 +113,12 @@ internal object ConversationMarkdownExporter {
 
         is ToolActivityMessageUi -> buildList {
             add(labels.toolLineFormat.format(toolName, labels.toolStatus(status)))
-            command?.takeIf { it.isNotBlank() }?.let(::add)
+            command?.takeIf { it.isNotBlank() }?.let { raw ->
+                val formatted = io.github.pkczc.eta.agent.terminal.files.FileActivityPayload
+                    .decode(raw)?.toMarkdownBlock()
+                    ?: raw
+                if (formatted.isNotBlank()) add(formatted)
+            }
             argumentsSummary.takeIf { it.isNotBlank() }
                 ?.let { add(labels.argumentsFormat.format(it)) }
             resultSummary?.takeIf { it.isNotBlank() }
@@ -123,10 +128,16 @@ internal object ConversationMarkdownExporter {
         is ToolSummaryMessageUi -> listOf(labels.toolsLineFormat.format(tools.joinToString(", ")))
             .toBlockquote()
 
-        is SystemNoticeMessageUi -> buildList {
-            add(labels.notice(code))
-            detail?.takeIf { it.isNotBlank() }?.let(::add)
-        }.toBlockquote()
+        is SystemNoticeMessageUi -> if (
+            code == SystemNoticeCode.ModelRetry && retryInfo?.recovered == true
+        ) {
+            null
+        } else {
+            buildList {
+                add(labels.notice(code))
+                detail?.takeIf { it.isNotBlank() }?.let(::add)
+            }.toBlockquote()
+        }
 
         else -> null
     }

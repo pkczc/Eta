@@ -70,3 +70,6 @@
 -keep class io.github.pkczc.eta.agent.virtualdisplay.VirtualDisplayCommandMain {
     public static void main(java.lang.String[]);
 }
+-keep class io.github.pkczc.eta.agent.context.DmpSqliteQueryMain {
+    public static void main(java.lang.String[]);
+}

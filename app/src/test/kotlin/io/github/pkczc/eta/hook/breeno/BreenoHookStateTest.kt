@@ -7,10 +7,38 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BreenoHookStateTest {
+    @Test
+    fun cleanupResumesAfterTheFinishedTurnGracePeriodOnly() {
+        val first = BreenoTurn()
+        val next = BreenoTurn()
+        assertTrue(first.suppressCleanup(90_000L))
+        first.finish(90_000L)
+        assertTrue(first.suppressCleanup(91_500L))
+        assertFalse(first.suppressCleanup(91_501L))
+        assertTrue(next.suppressCleanup(91_501L))
+    }
+
+    @Test
+    fun onlyFinalReasoningCardsEndTheHostAnimation() {
+        class Answer {
+            var hasReasoningAnimPlayed = false
+        }
+        val answer = Answer()
+        BreenoHooks.BreenoFrame(false, "Thinking").prepareAnswer(answer)
+        BreenoHooks.BreenoFrame(true, null).prepareAnswer(answer)
+        assertFalse(answer.hasReasoningAnimPlayed)
+        BreenoHooks.BreenoFrame(true, "Done").prepareAnswer(answer)
+        assertTrue(answer.hasReasoningAnimPlayed)
+        assertThrows(IllegalStateException::class.java) {
+            BreenoHooks.BreenoFrame(true, "Done").prepareAnswer(Any())
+        }
+    }
+
     @Test
     fun nativeModeCannotBeBypassedByAPrefixAndBothInputsNormalizeTheSamePrompt() {
         assertNull(breenoCustomModelPrompt("/agent 调低音量", false, true, true))

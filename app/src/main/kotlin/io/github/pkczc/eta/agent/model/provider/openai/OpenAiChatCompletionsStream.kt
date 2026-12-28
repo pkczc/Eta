@@ -34,6 +34,7 @@ internal object OpenAiChatCompletionsStream {
         val content = StringBuilder()
         val reasoningContent = StringBuilder()
         var streamedReasoningField: String? = null
+        var sawContentThinkingChunks = false
         val streamedReasoningDetails = mutableListOf<StreamingReasoningDetail>()
         val toolCalls = linkedMapOf<Int, StreamingToolCall>()
         var sawStreamData = false
@@ -58,6 +59,8 @@ internal object OpenAiChatCompletionsStream {
             if (delta.isEmpty()) return
             var block = activeVisibleBlock
             if (block?.kind != kind) {
+                // 尚未建立思考块前忽略前导纯空白增量，避免空壳思考块；建块后保留内部空格与换行。
+                if (kind == AssistantBlockKind.THINKING && delta.isBlank()) return
                 finishActiveVisibleBlock()
                 block = StreamingVisibleBlock(
                     kind = kind,
@@ -105,10 +108,23 @@ internal object OpenAiChatCompletionsStream {
                 appendVisibleDelta(AssistantBlockKind.THINKING, reasoningDelta)
             }
             if (delta.has("content") && !delta.isNull("content")) {
-                val text = delta.optString("content")
-                if (text.isNotEmpty()) {
-                    content.append(text)
-                    appendVisibleDelta(AssistantBlockKind.TEXT, text)
+                when (val rawContent = delta.opt("content")) {
+                    is String -> if (rawContent.isNotEmpty()) {
+                        content.append(rawContent)
+                        appendVisibleDelta(AssistantBlockKind.TEXT, rawContent)
+                    }
+                    is JSONArray -> consumeStructuredContentDelta(
+                        chunks = rawContent,
+                        onThinking = { thinkingDelta ->
+                            sawContentThinkingChunks = true
+                            reasoningContent.append(thinkingDelta)
+                            appendVisibleDelta(AssistantBlockKind.THINKING, thinkingDelta)
+                        },
+                        onText = { textDelta ->
+                            content.append(textDelta)
+                            appendVisibleDelta(AssistantBlockKind.TEXT, textDelta)
+                        },
+                    )
                 }
             }
             val deltaToolCalls = delta.optJSONArray("tool_calls") ?: JSONArray()
@@ -176,7 +192,7 @@ internal object OpenAiChatCompletionsStream {
         val rawReason = finishReason.orEmpty()
         val orderedCalls = toolCalls.values.sortedBy { it.index }
         val blocks = buildList {
-            if (reasoningContent.isNotEmpty()) {
+            if (reasoningContent.isNotBlank()) {
                 add(AgentAssistantBlock.Thinking(thinking = reasoningContent.toString()))
             }
             if (content.isNotEmpty()) {
@@ -186,10 +202,17 @@ internal object OpenAiChatCompletionsStream {
                 add(call.toBlock())
             }
         }
-        val replayState = if (streamedReasoningDetails.isNotEmpty() || streamedReasoningField != null) {
+        val replayState = if (
+            streamedReasoningDetails.isNotEmpty() ||
+            streamedReasoningField != null ||
+            sawContentThinkingChunks
+        ) {
             ProviderReplayState.OpenAiChatReasoning(
                 field = streamedReasoningField,
                 detailsJson = streamedReasoningDetails.takeIf { it.isNotEmpty() }?.let(::encodeReasoningDetails),
+                contentThinkingChunks = sawContentThinkingChunks &&
+                    streamedReasoningDetails.isEmpty() &&
+                    streamedReasoningField == null,
                 origin = origin,
             )
         } else {
@@ -268,6 +291,39 @@ internal object OpenAiChatCompletionsStream {
                 }
                 "reasoning.summary" -> put("summary", text.toString())
                 "reasoning.encrypted" -> put("data", data.orEmpty())
+            }
+        }
+    }
+
+    private fun consumeStructuredContentDelta(
+        chunks: JSONArray,
+        onThinking: (String) -> Unit,
+        onText: (String) -> Unit,
+    ) {
+        for (index in 0 until chunks.length()) {
+            when (val item = chunks.opt(index)) {
+                is String -> if (item.isNotEmpty()) onText(item)
+                is JSONObject -> when (item.optString("type")) {
+                    "thinking" -> {
+                        val nested = item.optJSONArray("thinking")
+                        val thinkingDelta = if (nested != null) {
+                            buildString {
+                                for (partIndex in 0 until nested.length()) {
+                                    val part = nested.optJSONObject(partIndex) ?: continue
+                                    val text = part.opt("text") as? String ?: continue
+                                    append(text)
+                                }
+                            }
+                        } else {
+                            (item.opt("text") as? String).orEmpty()
+                        }
+                        if (thinkingDelta.isNotEmpty()) onThinking(thinkingDelta)
+                    }
+                    "text" -> {
+                        val textDelta = (item.opt("text") as? String).orEmpty()
+                        if (textDelta.isNotEmpty()) onText(textDelta)
+                    }
+                }
             }
         }
     }

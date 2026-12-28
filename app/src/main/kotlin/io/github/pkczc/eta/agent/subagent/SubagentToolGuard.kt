@@ -2,12 +2,15 @@ package io.github.pkczc.eta.agent.subagent
 
 import io.github.pkczc.eta.agent.imagegen.ImageGenToolCatalog
 import io.github.pkczc.eta.agent.model.catalog.AgentFileToolCatalog
+import io.github.pkczc.eta.agent.model.catalog.AgentMindToolCatalog
 import io.github.pkczc.eta.agent.model.catalog.AgentPhoneToolCatalog
 import io.github.pkczc.eta.agent.model.catalog.AgentTerminalToolCatalog
 import io.github.pkczc.eta.agent.roleplay.CharacterMemoryTools
 import io.github.pkczc.eta.agent.scheduler.ScheduledTaskToolCatalog
+import io.github.pkczc.eta.agent.tool.AgentConsolidatedTools
 import io.github.pkczc.eta.agent.tool.AgentToolRequirements
 import io.github.pkczc.eta.agent.tool.ToolExecutionDecision
+import java.util.Locale
 import org.json.JSONObject
 
 /**
@@ -43,6 +46,7 @@ internal object SubagentToolGuard {
 
     private val ROOT_EXCLUSIVE_TOOLS: Set<String> = buildSet {
         add("memory_write")
+        addAll(AgentMindToolCatalog.writeNames)
         addAll(CharacterMemoryTools.NAMES.filter { it.endsWith("_write") })
         add("skills_install_from_github")
         add("terminal_daemon")
@@ -90,16 +94,40 @@ internal object SubagentToolGuard {
         if (AgentToolRequirements.requiresGuiControl(normalized) || normalized in LEGACY_GUI_MUTATION_TOOLS) {
             return readonlyReject(normalized, "只读取证模式下禁止启动应用或操作屏幕界面")
         }
-        if (normalized in DEVICE_STATE_WRITE_TOOLS) {
+        val resolvedName = AgentConsolidatedTools.resolveName(normalized, argumentsJson)
+        if (resolvedName != null && resolvedName in DEVICE_STATE_WRITE_TOOLS) {
+            val targetLabel = if (resolvedName != normalized) {
+                val selector = runCatching {
+                    val spec = AgentConsolidatedTools.find(normalized)
+                    spec?.let { JSONObject(argumentsJson.ifBlank { "{}" }).optString(it.discriminator).trim() }
+                }.getOrNull().orEmpty()
+                if (selector.isNotEmpty()) "$normalized($selector)" else normalized
+            } else {
+                normalized
+            }
+            return readonlyReject(targetLabel, "只读取证模式下禁止修改设备状态、日程、闹钟或便签")
+        }
+        if (normalized == AgentConsolidatedTools.DEVICE_CONTROL.name) {
             return readonlyReject(normalized, "只读取证模式下禁止修改设备状态、日程、闹钟或便签")
         }
         if (normalized == "browser_use") {
             val action = runCatching { JSONObject(argumentsJson).optString("action").trim().lowercase() }
                 .getOrDefault("")
-            if (action == "type") {
+            if (action in setOf("type", "fill", "select_option", "set_checked", "press_key", "handle_dialog")) {
                 return readonlyReject(
-                    "browser_use(type)",
-                    "只读取证模式下禁止在网页中输入或提交表单，仅允许导航、提取正文、查找元素与滚动查阅",
+                    "browser_use($action)",
+                    "只读取证模式下禁止在网页中输入或提交表单，仅允许导航、快照、提取正文、查找元素与滚动查阅",
+                )
+            }
+        }
+        if (normalized == "app_functions") {
+            val action = runCatching {
+                JSONObject(argumentsJson.ifBlank { "{}" }).optString("action").trim().lowercase(Locale.ROOT)
+            }.getOrDefault("")
+            if (action != "list") {
+                return readonlyReject(
+                    if (action.isEmpty()) normalized else "$normalized($action)",
+                    "只读取证模式下仅允许通过 app_functions(action=list) 发现 AppFunctions，禁止执行外部应用操作",
                 )
             }
         }

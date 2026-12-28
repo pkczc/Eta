@@ -51,6 +51,7 @@ import io.github.pkczc.eta.ui.app.LocalAppearanceSettings
 import io.github.pkczc.eta.ui.components.StatusError
 import io.github.pkczc.eta.ui.components.StatusSuccess
 import io.github.pkczc.eta.ui.components.currentGlassOverlayBackdrop
+import io.github.pkczc.eta.ui.components.rememberDrawPhasePulse
 import io.github.pkczc.eta.ui.components.iconForTool
 import io.github.pkczc.eta.ui.markdown.MarkdownTone
 import io.github.pkczc.eta.ui.markdown.StaticMarkdown
@@ -164,6 +165,8 @@ internal fun SubagentActivityRow(
                 .padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            val subtleSummaryColor = summaryColor.copy(alpha = summaryColor.alpha * 0.85f)
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SubagentTypeBadge(type = badgeLabel, active = running)
@@ -175,7 +178,7 @@ internal fun SubagentActivityRow(
                         color = if (running) {
                             MiuixTheme.colorScheme.onSurface
                         } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            summaryColor
                         },
                         modifier = Modifier.weight(1f, fill = false),
                     )
@@ -187,7 +190,7 @@ internal fun SubagentActivityRow(
                         color = if (failed && !running) {
                             StatusError
                         } else {
-                            MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f)
+                            subtleSummaryColor
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -199,7 +202,7 @@ internal fun SubagentActivityRow(
                 Text(
                     text = stringResource(R.string.tool_elapsed_seconds, elapsedSeconds),
                     style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
+                    color = subtleSummaryColor,
                     modifier = Modifier.padding(start = 8.dp),
                 )
             }
@@ -209,7 +212,7 @@ internal fun SubagentActivityRow(
                 modifier = Modifier
                     .padding(start = 6.dp, end = 8.dp)
                     .size(14.dp),
-                tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.6f),
+                tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
             )
         }
     }
@@ -319,6 +322,8 @@ private fun SubagentInspectorContent(
     var promptExpanded by rememberSaveable(messageId) { mutableStateOf(false) }
     var stopRequested by remember(messageId, running) { mutableStateOf(false) }
     val pulse = rememberDrawPhasePulse(active = running)
+    val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val subtleSummaryColor = summaryColor.copy(alpha = summaryColor.alpha * 0.85f)
 
     Column(
         modifier = Modifier
@@ -345,7 +350,7 @@ private fun SubagentInspectorContent(
                         when {
                             running -> MiuixTheme.colorScheme.primary
                             failed -> StatusError
-                            cancelled -> MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f)
+                            cancelled -> MiuixTheme.colorScheme.onSurfaceVariantActions
                             else -> StatusSuccess
                         },
                     ),
@@ -355,14 +360,14 @@ private fun SubagentInspectorContent(
                 Text(
                     text = snapshot.subagentId,
                     style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
+                    color = summaryColor,
                 )
             }
             if (snapshot.model.isNotBlank()) {
                 Text(
                     text = "· ${snapshot.model}",
                     style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.75f),
+                    color = summaryColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -410,7 +415,7 @@ private fun SubagentInspectorContent(
                             if (snapshot.resumed) R.string.subagent_prompt_resumed_label else R.string.subagent_prompt_label,
                         ),
                         style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
+                        color = subtleSummaryColor,
                         modifier = Modifier.weight(1f),
                     )
                     ExpandChevron(
@@ -435,7 +440,7 @@ private fun SubagentInspectorContent(
                     Text(
                         text = stringResource(R.string.subagent_omitted_steps, snapshot.omittedSteps),
                         style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f),
+                        color = subtleSummaryColor,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
                 }
@@ -531,7 +536,7 @@ private fun SubagentInspectorContent(
                         if (running) R.string.subagent_output_streaming_label else R.string.subagent_output_summary_label,
                     ),
                     style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.7f),
+                    color = subtleSummaryColor,
                 )
                 Box(
                     modifier = Modifier
@@ -573,7 +578,7 @@ private fun SubagentInspectorContent(
                 Text(
                     text = usageParts.joinToString(" · "),
                     style = MiuixTheme.textStyles.footnote2.copy(fontFamily = FontFamily.Monospace),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f),
+                    color = subtleSummaryColor,
                 )
             }
         }
@@ -633,7 +638,7 @@ private fun SubagentStepRow(
                     } else {
                         MiuixTheme.textStyles.footnote2
                     },
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.85f),
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     maxLines = 16,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier

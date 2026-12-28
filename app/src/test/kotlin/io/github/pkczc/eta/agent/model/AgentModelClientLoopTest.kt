@@ -129,13 +129,15 @@ class AgentModelClientLoopTest {
                 },
                 { request, _ ->
                     record(request)
-                    assertFalse(request.tools.toString().contains("set_setting"))
+                    assertFalse(request.tools.any { it.name == "note" })
+                    assertFalse(toolEnum(request.tools, "device_control", "action").contains("setting"))
                     assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("probe", "terminal", """{"action":"check_root"}""")))
                 },
                 { request, _ ->
                     record(request)
                     assertTrue(request.messages.toString().contains("Root 授权已确认"))
-                    assertTrue(request.tools.toString().contains("set_setting"))
+                    assertTrue(request.tools.any { it.name == "note" })
+                    assertTrue(toolEnum(request.tools, "device_control", "action").contains("setting"))
                     assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("root-command", "terminal", """{"command":"id -u","identity":"root"}""")))
                 },
                 { _, _ -> assistant(content = "已验证 Root", finishReason = "stop") },
@@ -201,12 +203,15 @@ class AgentModelClientLoopTest {
         val provider = ScriptedProvider(
             listOf(
                 { request, _ ->
-                    assertTrue(request.tools.toString().contains("recent_notifications"))
+                    assertTrue(toolEnum(request.tools, "personal_search", "source").contains("active_notifications"))
                     assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("ctx", "get_current_context", "{}")))
                 },
                 { request, _ ->
-                    assertTrue(request.tools.toString().contains("recent_notifications"))
-                    assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("notes", "recent_notifications", "{}")))
+                    assertTrue(toolEnum(request.tools, "personal_search", "source").contains("active_notifications"))
+                    assistant(
+                        finishReason = "tool_calls",
+                        toolCalls = listOf(toolCall("notes", "personal_search", """{"source":"active_notifications"}""")),
+                    )
                 },
                 { request, _ ->
                     results += request.messages.toString()
@@ -300,15 +305,17 @@ class AgentModelClientLoopTest {
         val provider = ScriptedProvider(
             listOf(
                 { request, _ ->
-                    assertTrue(request.tools.toString().contains("set_setting"))
+                    assertTrue(request.tools.any { it.name == "note" })
+                    assertTrue(toolEnum(request.tools, "device_control", "action").contains("setting"))
                     assertTrue(request.messages.toString().contains("相关应用私有文件与数据库"))
                     assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("first", "get_current_context", "{}")))
                 },
                 { request, _ ->
-                    assertFalse(request.tools.toString().contains("set_setting"))
+                    assertFalse(request.tools.any { it.name == "note" })
+                    assertFalse(toolEnum(request.tools, "device_control", "action").contains("setting"))
                     assertFalse(request.messages.toString().contains("相关应用私有文件与数据库"))
                     assertTrue(request.messages.toString().contains("identity=user"))
-                    assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("stale", "set_setting", "{}")))
+                    assistant(finishReason = "tool_calls", toolCalls = listOf(toolCall("stale", "note", """{"action":"create","content":"x"}""")))
                 },
                 { request, _ ->
                     assertTrue(request.messages.toString().contains("TOOL_NOT_AVAILABLE"))
@@ -351,12 +358,14 @@ class AgentModelClientLoopTest {
         val provider = ScriptedProvider(
             listOf(
                 { request, _ ->
-                    assertTrue(request.tools.toString().contains("set_setting"))
+                    assertTrue(request.tools.any { it.name == "note" })
+                    assertTrue(toolEnum(request.tools, "device_control", "action").contains("setting"))
                     assertTrue(request.messages.toString().contains("相关应用私有文件与数据库"))
                     firstAssistant
                 },
                 { request, _ ->
-                    assertTrue(request.tools.toString().contains("set_setting"))
+                    assertTrue(request.tools.any { it.name == "note" })
+                    assertTrue(toolEnum(request.tools, "device_control", "action").contains("setting"))
                     assertTrue(request.messages.toString().contains("相关应用私有文件与数据库"))
                     assistant(content = "完成", finishReason = "stop")
                 },
@@ -1187,5 +1196,97 @@ class AgentModelClientLoopTest {
                 round3[index],
             )
         }
+    }
+
+    @Test
+    fun toolCompletionEmitsUpdatedUsageAndToolOnlySteeringPreservesAccumulatedMetrics() {
+        val controller = AgentRunController()
+        val events = mutableListOf<AgentEvent>()
+        var round = 0
+        val provider = object : AgentProviderClient {
+            override val id: String = "usage-scripted"
+            override val capabilities: ProviderCapabilities = ProviderCapabilities(
+                endpoint = EndpointKind.CHAT_COMPLETIONS,
+                toolResultImages = false,
+            )
+
+            override fun complete(
+                request: ProviderRequest,
+                runController: AgentRunController,
+                onEvent: (ProviderEvent) -> Unit,
+            ): ProviderResponse {
+                round += 1
+                return if (round == 1) {
+                    onEvent(
+                        ProviderEvent.Usage(
+                            usage = io.github.pkczc.eta.agent.runtime.AgentTokenUsage(
+                                contextTokens = 2_000,
+                                inputTokens = 1_800,
+                                outputTokens = 200,
+                            ),
+                            contextInputTokens = 1_800,
+                        ),
+                    )
+                    ProviderResponse(
+                        assistant(
+                            finishReason = "tool_calls",
+                            toolCalls = listOf(toolCall("call_1", "observe_screen", """{"include_screenshot":false}""")),
+                        ),
+                    )
+                } else {
+                    onEvent(
+                        ProviderEvent.Usage(
+                            usage = io.github.pkczc.eta.agent.runtime.AgentTokenUsage(
+                                contextTokens = 3_000,
+                                inputTokens = 2_700,
+                                outputTokens = 300,
+                            ),
+                            contextInputTokens = 2_700,
+                        ),
+                    )
+                    ProviderResponse(assistant(content = "已完成", finishReason = "stop"))
+                }
+            }
+        }
+
+        AgentModelClient.complete(
+            config = modelConfig(),
+            prompt = "先查屏幕",
+            toolExecutor = AgentModelClient.ToolExecutor {
+                Thread.sleep(5L)
+                controller.steer("继续收尾")
+                AgentModelClient.ToolResult(content = """{"ok":true}""")
+            },
+            provider = provider,
+            runController = controller,
+            onEvent = { events += it },
+        )
+
+        val round1Usages = events.filterIsInstance<AgentEvent.UsageReceived>().filter { it.round == 1 }
+        // 第 1 步先在模型返回后发一次，工具结束后再补发一次带 toolMs 的 UsageReceived。
+        assertEquals(2, round1Usages.size)
+        assertTrue((round1Usages.last().usage.toolMs ?: 0L) > 0L)
+
+        // 第 1 步无正文气泡，Steering 不应清零累计；第 2 步累计 2 步、输入 4500、输出 500。
+        val finalUsage = events.filterIsInstance<AgentEvent.UsageReceived>().last().usage
+        assertEquals(2, finalUsage.stepCount)
+        assertEquals(4_500, finalUsage.inputTokens)
+        assertEquals(500, finalUsage.outputTokens)
+        assertEquals(3_000, finalUsage.contextTokens)
+        assertTrue((finalUsage.toolMs ?: 0L) > 0L)
+    }
+
+    private fun toolEnum(
+        tools: List<AgentToolDefinition>,
+        toolName: String,
+        property: String,
+    ): Set<String> {
+        val tool = tools.firstOrNull { it.name == toolName } ?: return emptySet()
+        val array = tool.parametersObject()
+            .optJSONObject("properties")
+            ?.optJSONObject(property)
+            ?.optJSONArray("enum")
+            ?: return emptySet()
+        return (0 until array.length()).mapTo(linkedSetOf()) { array.getString(it) }
     }
 }

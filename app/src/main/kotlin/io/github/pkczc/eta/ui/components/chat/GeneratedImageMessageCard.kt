@@ -1,13 +1,9 @@
 package io.github.pkczc.eta.ui.components.chat
 
+import androidx.compose.ui.draw.drawBehind
+import io.github.pkczc.eta.ui.components.rememberDrawPhasePulse
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,6 +129,7 @@ internal fun GeneratedImageMessageCard(
                         isError = false,
                         title = message.resultSummary ?: stringResource(R.string.imagegen_card_completed),
                         detail = payload?.prompt,
+                        assistantOverlay = assistantOverlay,
                     )
                 }
             }
@@ -147,6 +144,7 @@ internal fun GeneratedImageMessageCard(
                     isError = true,
                     title = failedTitle,
                     detail = detail,
+                    assistantOverlay = assistantOverlay,
                 )
             }
         }
@@ -166,19 +164,14 @@ private fun GeneratingPlaceholderCard(
             elapsedSeconds += 1
         }
     }
-    val transition = rememberInfiniteTransition(label = "gen_img_shimmer")
-    val pulse by transition.animateFloat(
-        initialValue = 0.36f,
-        targetValue = 0.85f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "gen_img_pulse",
-    )
+    val pulse = requireNotNull(rememberDrawPhasePulse(active = true, minAlpha = 0.36f, maxAlpha = 0.85f, periodMs = 2_400))
 
     val aspectRatio = remember(payload?.aspectRatio) { parsePlaceholderRatio(payload?.aspectRatio) }
-    val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
+    val surfaceBg = if (assistantOverlay) {
+        MiuixTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MiuixTheme.colorScheme.surfaceContainer
+    }
     val accent = MiuixTheme.colorScheme.primary
     val titleColor = MiuixTheme.colorScheme.onSurface
     val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
@@ -195,15 +188,18 @@ private fun GeneratingPlaceholderCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(aspectRatio)
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.08f * pulse),
-                            accent.copy(alpha = 0.18f * pulse),
-                            accent.copy(alpha = 0.06f * pulse),
+                .drawBehind {
+                    val alpha = pulse.value
+                    drawRect(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.08f * alpha),
+                                accent.copy(alpha = 0.18f * alpha),
+                                accent.copy(alpha = 0.06f * alpha),
+                            ),
                         ),
-                    ),
-                ),
+                    )
+                },
             contentAlignment = Alignment.Center,
         ) {
             Column(
@@ -221,8 +217,10 @@ private fun GeneratingPlaceholderCard(
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Ai),
                         contentDescription = null,
-                        tint = accent.copy(alpha = pulse),
-                        modifier = Modifier.size(22.dp),
+                        tint = accent,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .graphicsLayer { alpha = pulse.value },
                     )
                 }
                 val requestedCount = payload?.requestedCount ?: 1
@@ -282,7 +280,11 @@ private fun GeneratedImagesGalleryCard(
     var promptExpanded by rememberSaveable(messageId) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
-    val surfaceBg = MiuixTheme.colorScheme.surfaceContainerHigh
+    val surfaceBg = if (assistantOverlay) {
+        MiuixTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MiuixTheme.colorScheme.surfaceContainer
+    }
     val titleColor = MiuixTheme.colorScheme.onSurface
     val summaryColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
     val borderColor = MiuixTheme.colorScheme.outline.copy(alpha = 0.14f)
@@ -609,12 +611,15 @@ private fun GeneratedImageStatusNotice(
     isError: Boolean,
     title: String,
     detail: String?,
+    assistantOverlay: Boolean,
 ) {
     val dark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val bg = if (isError) {
         StatusError.copy(alpha = if (dark) 0.16f else 0.09f)
-    } else {
+    } else if (assistantOverlay) {
         MiuixTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MiuixTheme.colorScheme.surfaceContainer
     }
     val tint = if (isError) StatusError else MiuixTheme.colorScheme.primary
     val titleColor = MiuixTheme.colorScheme.onSurface

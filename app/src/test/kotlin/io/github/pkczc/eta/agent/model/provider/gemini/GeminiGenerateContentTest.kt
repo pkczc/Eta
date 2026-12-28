@@ -3,6 +3,7 @@ package io.github.pkczc.eta.agent.model.provider.gemini
 import com.sun.net.httpserver.HttpServer
 import io.github.pkczc.eta.agent.model.AgentMessage
 import io.github.pkczc.eta.agent.model.AgentToolDefinition
+import io.github.pkczc.eta.agent.model.AgentUserTurnOrigin
 import io.github.pkczc.eta.agent.model.ProviderReplayOrigin
 import io.github.pkczc.eta.agent.model.ProviderReplayState
 import io.github.pkczc.eta.agent.model.SignedToolContext
@@ -95,6 +96,34 @@ class GeminiGenerateContentTest {
         assertTrue(gemini4Thinking.getBoolean("includeThoughts"))
         assertEquals("HIGH", gemini4Thinking.getString("thinkingLevel"))
         assertFalse(gemini4Thinking.has("thinkingBudget"))
+
+        // 不带 4 的 Gemini Helium 以及未来任意新命名模型默认走离散 thinkingLevel（仅旧代 1.x/2.x 走 thinkingBudget）。
+        val heliumCaps = GeminiModelCapabilities.resolveGenerateContentReasoning(catalogModel("gemini-helium"))
+        val heliumBody = GeminiGenerateContentRequest.build(
+            config = baseConfig("gemini-helium").copy(
+                reasoningCapabilities = heliumCaps,
+                reasoningEffort = ReasoningEffort.MINIMAL,
+            ),
+            messages = messages,
+            tools = tools,
+        )
+        val heliumThinking = heliumBody.getJSONObject("generationConfig").getJSONObject("thinkingConfig")
+        assertTrue(heliumThinking.getBoolean("includeThoughts"))
+        assertEquals("MINIMAL", heliumThinking.getString("thinkingLevel"))
+        assertFalse(heliumThinking.has("thinkingBudget"))
+
+        val futureBody = GeminiGenerateContentRequest.build(
+            config = baseConfig("gemini-lithium").copy(
+                thinkingEnabled = true,
+                reasoningEffort = ReasoningEffort.HIGH,
+            ),
+            messages = messages,
+            tools = tools,
+        )
+        val futureThinking = futureBody.getJSONObject("generationConfig").getJSONObject("thinkingConfig")
+        assertTrue(futureThinking.getBoolean("includeThoughts"))
+        assertEquals("HIGH", futureThinking.getString("thinkingLevel"))
+        assertFalse(futureThinking.has("thinkingBudget"))
 
         // Gemini 2.5 Flash 支持通过 thinkingBudget 编码推理强度，并在关闭时发送 thinkingBudget = 0。
         val flashCaps = GeminiModelCapabilities.resolveGenerateContentReasoning(catalogModel("gemini-2.5-flash"))
@@ -219,6 +248,77 @@ class GeminiGenerateContentTest {
         val modelParts = contents.getJSONObject(1).getJSONArray("parts")
         val fnPart = (0 until modelParts.length()).map(modelParts::getJSONObject).first { it.has("functionCall") }
         assertEquals("sig-g4", fnPart.getString("thoughtSignature"))
+    }
+
+    @Test
+    fun steeringAfterToolResultStaysSeparateFromFunctionResponseTurn() {
+        val origin = ProviderReplayOrigin(
+            endpoint = EndpointKind.GEMINI_GENERATE_CONTENT,
+            model = "gemini-4-argon",
+        )
+        val sse = sseChunk(
+            """{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"call-s1","name":"lookup","args":{"q":"eta"}},"thoughtSignature":"sig-g4"}]},"finishReason":"STOP"}]}""",
+        )
+        val assistant = VertexGenerateContentStream(onEvent = {}, origin = origin)
+            .read(sse.byteInputStream(), AgentRunController())
+        val callId = assistant.toolCalls.single().id
+
+        val followUp = GeminiGenerateContentRequest.build(
+            config = baseConfig("gemini-4-argon").copy(
+                reasoningCapabilities = GeminiModelCapabilities.resolveGenerateContentReasoning(catalogModel("gemini-4-argon")),
+                reasoningEffort = ReasoningEffort.HIGH,
+            ),
+            messages = listOf(
+                AgentMessage.userText("查询", isRunStart = true),
+                assistant,
+                AgentMessage.ToolResult(toolCallId = callId, content = """{"result":"ok"}"""),
+                AgentMessage.userText("用户补充指令：改成输出英文", origin = AgentUserTurnOrigin.STEERING),
+            ),
+            tools = emptyList(),
+        )
+        val contents = followUp.getJSONArray("contents")
+        assertEquals(4, contents.length())
+        assertEquals(
+            listOf("user", "model", "user", "user"),
+            (0 until contents.length()).map { contents.getJSONObject(it).getString("role") },
+        )
+        val toolTurnParts = contents.getJSONObject(2).getJSONArray("parts")
+        assertEquals(1, toolTurnParts.length())
+        assertEquals("call-s1", toolTurnParts.getJSONObject(0).getJSONObject("functionResponse").getString("id"))
+        assertEquals("ok", toolTurnParts.getJSONObject(0).getJSONObject("functionResponse").getJSONObject("response").getString("result"))
+
+        val steerTurnParts = contents.getJSONObject(3).getJSONArray("parts")
+        assertEquals(1, steerTurnParts.length())
+        assertEquals("用户补充指令：改成输出英文", steerTurnParts.getJSONObject(0).getString("text"))
+    }
+
+    @Test
+    fun allGeminiProtocolsClampAndForwardMaxOutputTokensWithoutOverridingCustomBody() {
+        val longPrompt = "x".repeat(24_000)
+        val genContent = GeminiGenerateContentRequest.build(
+            config = baseConfig("gemini-4-argon").copy(
+                contextWindow = 10_000,
+                maxOutputTokens = 10_000,
+            ),
+            messages = listOf(AgentMessage.userText(longPrompt)),
+        )
+        assertTrue(genContent.getJSONObject("generationConfig").getInt("maxOutputTokens") in 1_024 until 5_000)
+
+        val vertex = VertexGenerateContentRequest.build(
+            config = baseConfig("gemini-4-argon").copy(
+                maxOutputTokens = 16_384,
+            ),
+            messages = listOf(AgentMessage.userText("你好")),
+        )
+        assertEquals(16_384, vertex.getJSONObject("generationConfig").getInt("maxOutputTokens"))
+
+        val interactions = GeminiInteractionsRequest.build(
+            config = baseConfig("gemini-4-argon").copy(
+                maxOutputTokens = 8_192,
+            ),
+            messages = listOf(AgentMessage.userText("你好")),
+        )
+        assertEquals(8_192, interactions.getJSONObject("generation_config").getInt("max_output_tokens"))
     }
 
     private fun sseChunk(json: String): String = "data: $json\n\n"

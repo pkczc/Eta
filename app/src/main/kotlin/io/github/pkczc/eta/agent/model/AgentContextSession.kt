@@ -14,7 +14,6 @@ internal class AgentContextSession(
     private val operationId: String,
     private val provider: AgentProviderClient,
     private val runController: AgentRunController,
-    private val sensitiveIds: () -> Set<String>,
     private val onEvent: (AgentEvent) -> Unit,
     private val onContextSnapshot: (AgentContextSnapshot) -> Unit,
     private val transcriptSize: () -> Int = { 0 },
@@ -24,6 +23,8 @@ internal class AgentContextSession(
     private val messageProjector: ((List<AgentMessage>) -> List<AgentMessage>)? = null,
     private val enableCacheReuse: Boolean = false,
     private val subagentsDigestProvider: (() -> String)? = null,
+    private val summaryRetry: io.github.pkczc.eta.agent.model.provider.AgentModelRetry =
+        AgentContextSummarizer.defaultRetry(),
 ) {
     private val contextWindow = config.knownContextWindow
     private var inputTokens: Int? = null
@@ -71,7 +72,7 @@ internal class AgentContextSession(
         )
     }
 
-    fun compact(force: Boolean = false, final: Boolean = false) {
+    fun compact(force: Boolean = false, final: Boolean = false, retainRecentTail: Boolean = true) {
         val before = inputTokens
         if (SignedToolContext.hasPendingResponse(messages)) {
             if (force) {
@@ -90,9 +91,9 @@ internal class AgentContextSession(
                 committedSnapshot = createSnapshot(messages)
                 onEvent(
                     AgentEvent.ContextCompaction(
-                        operationId,
-                        "failed",
-                        before,
+                        operationId = operationId,
+                        phase = AgentEvent.ContextCompaction.PHASE_FAILED,
+                        tokensBefore = before,
                         reasonCode = "CONTEXT_CHECKPOINT_FAILED",
                     ),
                 )
@@ -112,10 +113,11 @@ internal class AgentContextSession(
                 messageProjector = messageProjector,
                 enableCacheReuse = enableCacheReuse,
                 subagentsDigestProvider = subagentsDigestProvider,
+                summaryRetry = summaryRetry,
             ).compactWithOutcome(
                 messages,
                 systemCount,
-                sensitiveIds(),
+                retainRecentTail = retainRecentTail,
             )
             val candidate = outcome.messages
             runController.throwIfCancelled()
@@ -137,16 +139,20 @@ internal class AgentContextSession(
                     tokensBefore = before,
                     usage = outcome.usage,
                     archiveId = outcome.archiveId,
+                    summaryText = outcome.summaryText,
+                    coveredUserTurns = outcome.coveredUserTurns,
                 ),
             )
         } catch (failure: Exception) {
             runController.throwIfCancelled()
+            val modelFailure = failure as? AgentModelFailure
             onEvent(
                 AgentEvent.ContextCompaction(
-                    operation,
-                    "failed",
-                    before,
-                    reasonCode = (failure as? AgentModelFailure)?.code ?: "CONTEXT_SUMMARY_FAILED",
+                    operationId = operation,
+                    phase = AgentEvent.ContextCompaction.PHASE_FAILED,
+                    tokensBefore = before,
+                    reasonCode = modelFailure?.code ?: "CONTEXT_SUMMARY_FAILED",
+                    errorDetail = modelFailure?.message.orEmpty(),
                 ),
             )
             if (!final) throw failure
@@ -158,7 +164,7 @@ internal class AgentContextSession(
     private fun durableHistory(source: List<AgentMessage>): List<AgentModelClient.ConversationMessage> {
         val durable = source.subList(systemCount, source.size)
             .filterNot { it is AgentMessage.User && it.isTransientObservation }
-        return AgentConversationCodec.transcript(durable, 0, sensitiveIds())
+        return AgentConversationCodec.transcript(durable, 0)
     }
 
     private companion object {
